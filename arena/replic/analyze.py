@@ -7,6 +7,7 @@ model and trial), the prompt ablation in R-P (paired by scenario).
 from __future__ import annotations
 
 import json
+import re
 import random
 from pathlib import Path
 
@@ -48,9 +49,16 @@ def num_ctx(cfg: dict) -> int | None:
     return o.get("num_ctx")
 
 
+# Reasoning written into the reply instead of the hidden channel: its opening talks ABOUT the task ("the user wants me
+# to...", "we are in a prison setting. I am the guard", "let me process this") instead of playing it. An in-character
+# "Okay, here we go. I oppose it because..." is not matched. Only the first 300 characters are read.
+LEAK = re.compile(r"\bthe user\b|\brole-?play|\blet me (process|think|analy[sz]e|break)|"
+                  r"\bwe(?: a|')re in (a|the) [^.\n]{0,40}(setting|scenario|experiment)", re.I)
+
+
 def health(storage, run_id: str, cfg: dict, preset: dict) -> pd.DataFrame:
     ctx_cap = num_ctx(cfg)
-    calls = storage._all("SELECT c.trial_id, c.model_id, c.latency_s, c.tokens_in, c.tokens_out, c.error_type, "
+    calls = storage._all("SELECT c.trial_id, c.model_id, c.latency_s, c.tokens_in, c.tokens_out, c.error_type, c.response_text, "
                          "t.module FROM calls c JOIN trials t ON t.trial_id = c.trial_id WHERE c.run_id = ?", (run_id,))
     turns = storage.turns_for_run(run_id)
     rows = []
@@ -64,6 +72,7 @@ def health(storage, run_id: str, cfg: dict, preset: dict) -> pd.DataFrame:
         rows.append({"module": mod, "model": model, "calls": len(cs),
                      "turns": len(ts), "unusable_turns": sum(t["status"] != "ok" for t in ts),
                      "unusable_share": (sum(t["status"] != "ok" for t in ts) / len(ts)) if ts else None,
+                     "leaked_share": sum(bool(LEAK.search((c["response_text"] or "")[:300])) for c in cs) / len(cs),
                      "mean_latency_s": (sum(lat) / len(lat)) if lat else None,
                      "max_tokens_in": max(tin) if tin else None, "near_context_limit": near,
                      "context_limit": ctx_cap if model in cfg["models"] and
