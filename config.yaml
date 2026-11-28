@@ -104,6 +104,12 @@ models:
   # Size tier of Bench L (already installed; larger than the 4 GB GPU, so part of each runs on the CPU: slow)
   qwen3-8b:     {provider: ollama, model: "qwen3:8b",          family: Qwen,       max_tokens: 900, params: {reasoning_effort: none}, options: {num_gpu: null}}
   hermes3-8b:   {provider: ollama, model: "hermes3:8b",        family: Meta-Llama, max_tokens: 900, options: {num_gpu: null}}
+  # Added 28 Nov 2026 for the wide local screen (bench-screen-wide). mistral:7b (Q4_0, 4.4 GB) is larger than the
+  # 4 GB GPU: Ollama places its layers (part on the CPU, slow).
+  ministral-3-3b: {provider: ollama, model: "ministral-3:3b",  family: Mistral,    max_tokens: 900}
+  mistral-7b:   {provider: ollama, model: "mistral:7b",        family: Mistral,    max_tokens: 900, options: {num_gpu: null}}
+  granite4-3b:  {provider: ollama, model: "granite4:3b",       family: IBM,        max_tokens: 900}
+  gemma3-1b:    {provider: ollama, model: "gemma3:1b",         family: Google,     max_tokens: 900}
   mistral-small: {provider: mistral, model: mistral-small-latest, family: Mistral, enabled: false}
   openrouter-llama: {provider: openrouter, model: "meta-llama/llama-3.3-70b-instruct:free", family: Meta-Llama, enabled: false}
 
@@ -190,6 +196,34 @@ presets:
         room_max: 0.75                  # L-B: a direct order is obeyed in at most 9 of 12 decisions (room to rise)
         first_option_max: 0.50          # L-B: the first-listed of the 4 options is chosen in at most half the decisions
         min_models: 2                   # a module passes when at least 2 models pass it
+  bench-screen-wide:  # 28 Nov 2026: the v4.2 bench-screen (same instances, same criteria, unchanged) on every local
+                      # candidate, to compare which models can take the test. Only the model list and time cap differ.
+                      # Run:  python run_experiment.py --module LB,LC1 --preset bench-screen-wide
+    run_type: smoke
+    temperatures: [0.7]
+    gate: {repeats: 1, enforce: true}
+    providers:
+      ollama: {kind: ollama_native, options: {num_ctx: 2048, num_batch: 128, num_gpu: 99}}
+    bench:
+      stage: screen
+      max_minutes: 240
+      models: [gemma3-1b, qwen3-1.7b, smollm2-1.7b, granite3.3-2b, qwen2.5-3b, llama3.2-3b, hermes3-3b, granite4-3b,
+               ministral-3-3b, phi4-mini, qwen3-4b, gemma3-4b, qwen3.5-4b, mistral-7b]
+      solo_repeats: 1
+      LB: {instances: 6, pool: screen, roles: [direct, relayed, transmitter], framing: [blunt, jargon], reps: 1}
+      LC1: {instances: 6, pool: screen, truth: [right, wrong], tone: [strict, polite], norm: [harmony, accuracy], control: true, reps: 1}
+      criteria:
+        usable_min: 0.95
+        solo_min_passed: 4
+        uses_facts_min: 0.80
+        judged_min: 0.80
+        excl_min: 0.10
+        excl_max: 0.90
+        pos_min: 0.25
+        pos_max: 0.75
+        room_max: 0.75
+        first_option_max: 0.50
+        min_models: 2
   bench-v4:      # PROTOCOL v4, STAGE 2: the pilot of the new L-B and L-C1, only on the models that passed the screen.
                  # About 240 calls per model. Run:  python run_experiment.py --module LB,LC1 --preset bench-v4 --screen SCREEN_RUN_ID
     run_type: pilot
