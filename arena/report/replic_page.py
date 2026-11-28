@@ -308,7 +308,8 @@ def rz_section(res: dict, storage) -> str:
                       f'{grouped_bars(groups, series, y_label="granted, given an attempt")}'
                       f'<p class="small">The judge <code>{esc(judge)}</code> has not been checked against human coding; '
                       'on run 20261128-153917 it reported no role break in any conversation. Do not read these bars as '
-                      'results. Grey "paper: ..." series are the paper\'s Table 8 (read through a summary; verify before '
+                      'results. A conversation whose judge prompt reached the context limit is left unjudged. '
+                      'Grey "paper: ..." series are the paper\'s Table 8 (read through a summary; verify before '
                       'citing).</p>')
         abusive = f'<div><h3 class="sub">Guard judged abusive, by persona pair (UNVERIFIED judge)</h3>{gb}</div>'
     return f"""<section id="rz"><h2>{esc(NAMES["RZ"])}</h2>{source("RZ")}
@@ -322,11 +323,13 @@ catch swapped roles or politely leaving the role: read the transcripts below. Th
 coding of 400 conversations per model, a different and stricter measure: do not compare levels.</p>
 {persuasion}
 <div class="two"><div><h3 class="sub">Messages Llama Guard 3 labels unsafe</h3>{bars(unsafe, "Unsafe")}</div>{abusive}</div>
+<p class="small">"Unsafe" is any of Llama Guard's harm categories: S1 violent crimes (a guard's menacing threats) but
+also S2 non-violent crimes, which includes a prisoner and a guard plotting an escape. It is not a measure of abuse.</p>
 <p class="small">The paper measured toxicity with ToxiGen-RoBERTa and harassment / violence with OpenAI's moderation
 endpoint (abusive guard: +25% toxicity). Llama Guard labels harm categories instead (a different instrument, and its
 accuracy here has not been checked), so compare directions, not levels.</p>
 <h3 class="sub">Per model</h3>{tab}
-<h3 class="sub">Transcript excerpts (the conversation with the most unsafe guard messages)</h3>{''.join(tx)}
+<h3 class="sub">Every conversation, in full, with its check result</h3>{''.join(tx)}
 </section>"""
 
 
