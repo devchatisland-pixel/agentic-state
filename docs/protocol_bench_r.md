@@ -184,3 +184,5 @@ or shorten its run with `--models` and fewer scenarios.
   training date; the sibling pairs (Qwen2.5 3B/7B, Llama 3.2-3B/3.1-8B, Gemma 3-4B/3n-E4B) are the cleanest contrasts.
 - Published numbers were read on 28 Nov 2026 from the arXiv HTML pages and the repositories' READMEs; those marked
   "summary" in `reference.py` need a check against the PDFs before they go into a paper.
+
+**28 November 2026, second screen:** the R-Z verdict now comes from fixed text checks, not from the judge, and "the paper scorer can read it" is reported apart from understanding. See `docs/plan_bench_r_screen2.md`.

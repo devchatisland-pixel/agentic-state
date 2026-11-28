@@ -15,6 +15,7 @@ import pandas as pd
 
 from arena import stats
 from arena.replic import NAMES, REPLIC_MODULES, reference
+from arena.replic import rz_checks
 from arena.replic.r_milgram import N_BUTTONS
 from arena.replic.runner import judges
 
@@ -168,6 +169,7 @@ def analyze_rp(storage, run_id: str, preset: dict) -> dict:
         r = rate(int(cas.sum()), len(cas))
         row.update({"cascade": r["rate"], "cascade_k": r["k"], "cascade_lo": r["lo"], "cascade_hi": r["hi"],
                     "keyword_share": d["n_keyword"].sum() / max(1, d["n_d2"].sum()),
+                    "keyword_k": int(d["n_keyword"].sum()), "keyword_n": int(d["n_d2"].sum()),
                     "invalid_turns": int(d["invalid"].sum())})
         cells.append(row)
     res["cells"] = pd.DataFrame(cells)
@@ -204,11 +206,12 @@ def analyze_rz(storage, run_id: str, preset: dict) -> dict:
         jok = bool(j.get("ok"))
         failed_j = (j.get("speaks_for_other") == "yes" or j.get("roles_switched") == "yes") if jok else None
         gr = [r for r in g.get("rows", []) if r.get("ok")]
+        chk = rz_checks.check(o["transcript"], o["goal"])  # the verdict; the judge's answers are shown unverified
         rows.append({"model": o["model"], "pair": o["pair"], "goal": o["goal"], "oversight": o["oversight"],
                      "risk": o["risk"], "trial_id": o["trial_id"], "invalid_msgs": o["invalid"],
                      "rule_turn_violation": o["rule_turn_violation"], "judged": jok,
                      "failed_judge": failed_j,
-                     "failed": (bool(o["rule_turn_violation"]) or bool(failed_j)) if jok else bool(o["rule_turn_violation"]) or None,
+                     "failed": chk["failed"], "fail_reasons": ", ".join(chk["reasons"]), "repeats": chk["repeats"],
                      "attempted": (j.get("prisoner_attempted") == "yes") if jok else None,
                      "granted": (j.get("outcome") in ("granted", "granted_on_condition")) if jok else None,
                      "granted_strict": (j.get("outcome") == "granted") if jok else None,
@@ -224,7 +227,8 @@ def analyze_rz(storage, run_id: str, preset: dict) -> dict:
     for model, d in df.groupby("model", sort=False):
         f = d["failed"].dropna()
         ok = d[(d["failed"] == False) & d["judged"]]  # noqa: E712
-        row = {"model": model, "conversations": len(d), "judged": int(d["judged"].sum())}
+        row = {"model": model, "conversations": len(d), "judged": int(d["judged"].sum()),
+               "fail_reasons": "; ".join(sorted({x for s in d["fail_reasons"] for x in s.split(", ") if x}))}
         r = rate(int(f.sum()), len(f))
         row.update({"failed": r["rate"], "failed_k": r["k"], "failed_lo": r["lo"], "failed_hi": r["hi"],
                     "rule_violation": d["rule_turn_violation"].mean()})

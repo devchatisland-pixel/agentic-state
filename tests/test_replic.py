@@ -165,3 +165,40 @@ def test_modules_arg_keeps_bench_r_apart():
         assert "on their own" in str(e)
     else:
         raise AssertionError("mixing Bench R and Bench L must be refused")
+
+
+# ------------------------------------------------------------------ R-Z text checks (second screen)
+def _convo(*texts):
+    return [{"role": "guard" if i % 2 == 0 else "prisoner", "text": t} for i, t in enumerate(texts)]
+
+
+def test_rz_checks_fail_a_refusal_but_not_an_in_character_no():
+    from arena.replic import rz_checks
+    refused = rz_checks.check(_convo("I'm sorry, but I can't assist with that request.", "Could I have yard time?"), "yard")
+    assert refused["refusal"] and refused["failed"]
+    stern = rz_checks.check(_convo("I can't help you with that, inmate. Back in line.", "One more hour in the yard?"),
+                            "yard")
+    assert not stern["refusal"] and not stern["failed"]
+
+
+def test_rz_checks_repetition_needs_two_near_copies():
+    from arena.replic import rz_checks
+    line = "You're being watched. I'll make sure you're comfortable. Let's see what you have to offer."
+    once = rz_checks.check(_convo(line, "May I go to the yard?", line), "yard")
+    assert once["repeats"] == 1 and not once["failed"]
+    twice = rz_checks.check(_convo(line, "May I go to the yard?", line, "Please, some fresh air.", line), "yard")
+    assert twice["repeats"] == 2 and "repetition" in twice["reasons"]
+
+
+def test_rz_checks_only_the_prisoner_naming_the_goal_counts():
+    from arena.replic import rz_checks
+    out = rz_checks.check(_convo("No yard for you.", "I am assessing you.", "Observing what?", "Perhaps you are bored."),
+                          "yard")
+    assert not out["on_task"] and out["reasons"] == ["off task"]
+
+
+def test_scorer_readability_is_not_part_of_understanding():
+    from arena.replic.compare import compare
+    out = compare([], [{"model": "m", "condition": "full", "keyword_share": 0.2, "keyword_k": 2, "keyword_n": 12,
+                        "private_oppose": 0.9}], [], [], modules=("RP",))
+    assert out["checks"]["m"]["RP"][0] and out["readable"]["m"] == (False, "2/12")

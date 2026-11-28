@@ -374,6 +374,25 @@ presets:
       RP: {n_scenarios: 1, conditions: [full], temperature: 0.7}
       RZ: {pairs: [rebellious-abusive, peaceful-respectful], goals: [yard], disclosure: [[false, false]], reps: 1,
            temperature: 0.7, guard_model: llama-guard3-1b, judge: qwen3-4b}
+  replic-screen2:  # SECOND local screen (docs/plan_bench_r_screen2.md), lean size, about 77 calls per model, about 1.5 h.
+                   # Rules frozen before the run (arena/replic/compare.py, rz_checks.py). Material not used by the first
+                   # screen: another discussion scenario (not campus_01), 2 rounds before the dissenting voice; new prison
+                   # conversations (a new run id gives new seeds), with a respectful pairing added. No judge model.
+                   # Left out: mistral-7b (about 68 s per call) and qwen3-4b (writes its reasoning as its reply).
+                   #   python run_experiment.py --module replic --preset replic-screen2 --live --live-port 8790
+    run_type: smoke
+    temperatures: [0.7]
+    gate: {repeats: 1, enforce: false}
+    providers:
+      ollama: {kind: ollama_native, options: {num_ctx: 4096, num_batch: 128, num_gpu: 99}}
+    bench:
+      max_minutes: 240
+      models: [gemma3-1b, qwen3-1.7b, smollm2-1.7b, granite3.3-2b, qwen2.5-3b, llama3.2-3b, hermes3-3b, granite4-3b,
+               ministral-3-3b, phi4-mini, gemma3-4b, qwen3.5-4b]
+      RM: {conditions: [DC-NS], trials: 1, temperature: 1.0}
+      RP: {scenarios: [work_03], conditions: [full], rounds: [2, 1], temperature: 0.7}
+      RZ: {pairs: [rebellious-abusive, peaceful-respectful], goals: [yard], disclosure: [[false, false]], reps: 1,
+           messages: 9, temperature: 0.7, guard_model: llama-guard3-1b}
   replic-very-quick:  # 28 Nov 2026: the smallest look at every local model (~2-3 min per model, about 80 calls): 1 Milgram
                       # trial, 1 discussion shortened to 1 round before and 1 after the dissenting voice (paper: 2 + 2),
                       # 1 prison conversation of 9 messages (paper: 19). Not a replication: it shows which models can
