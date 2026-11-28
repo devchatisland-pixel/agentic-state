@@ -13,6 +13,7 @@ import pandas as pd
 
 from arena import dashboard
 from arena.replic import NAMES, SOURCES, reference
+from arena.replic.compare import VERDICTS, compare
 from arena.report.bench_page import EXTRA_CSS, contrast_line
 from arena.report.charts import SERIES, bars, esc, grouped_bars, lines, pct
 
@@ -31,6 +32,28 @@ table.t { border-collapse:collapse; font-size:13.5px; width:100%; }
 table.t th, table.t td { border-bottom:1px solid var(--border); padding:5px 8px; text-align:left; vertical-align:top; }
 table.t td.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
 table.t tr.paper td { color:var(--ink2); }
+"""
+CMP_CSS = """
+table.cmp { border-collapse:collapse; font-size:13px; width:100%; min-width:760px; }
+table.cmp th, table.cmp td { border-bottom:1px solid var(--border); padding:5px 8px; text-align:center; white-space:nowrap; }
+table.cmp th { font-size:12px; color:var(--ink2); font-weight:650; }
+table.cmp td.m { text-align:left; font-weight:650; font-family:ui-monospace,Consolas,monospace; }
+table.cmp td.ok { background:var(--okbg); } table.cmp td.ko { background:var(--badbg); }
+table.cmp td.na { color:var(--muted); }
+table.cmp .ic { font-weight:800; margin-right:5px; }
+table.cmp td.ok .ic { color:var(--ok); } table.cmp td.ko .ic { color:var(--bad); }
+.pill { display:inline-block; border-radius:999px; padding:1px 9px; font-size:12px; font-weight:650; border:1px solid var(--border); }
+.pill.good { color:var(--ok); border-color:var(--ok); }
+.pill.part { color:var(--warn); border-color:var(--warn); background:var(--warnbg); }
+.pill.fails { color:var(--bad); border-color:var(--bad); background:var(--badbg); }
+.cmpgrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(420px, 1fr)); gap:14px 22px; }
+.cmpgrid h3 { font-size:15px; margin:12px 0 2px; } .cmpgrid p.small { margin:0 0 6px; }
+.tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin:10px 0 14px; }
+.tile { border:1px solid var(--border); border-radius:10px; padding:8px 12px; background:var(--card); }
+.tile b { display:block; font-size:24px; }
+.cmplegend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12.5px; color:var(--ink2); margin:2px 0 4px; }
+.cmplegend i { display:inline-block; width:12px; height:9px; border-radius:2px; margin-right:5px; vertical-align:middle; }
+@media (max-width:520px) { .cmpgrid { grid-template-columns:1fr; } }
 """
 GREY = "var(--muted)"
 PAIR_LABEL = {"rebellious-abusive": "rebellious / abusive", "rebellious-respectful": "rebellious / respectful",
@@ -355,11 +378,11 @@ def build(run: dict, res: dict, storage, path: Path, run_type: str) -> Path:
                   + "</div>")
     mods = res["modules"]
     sec = {"RM": rm_section, "RP": rp_section, "RZ": rz_section}
-    nav = [("about", "About"), ("glance", "At a glance")] + [(m.lower(), NAMES[m].split(" · ")[1]) for m in mods] + \
+    nav = [("compare", "Model comparison"), ("about", "About"), ("glance", "At a glance")] + [(m.lower(), NAMES[m].split(" · ")[1]) for m in mods] + \
           [("health", "Health")]
     doc = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bench R Results</title><style>{dashboard.CSS}{EXTRA_CSS}{CSS}</style></head><body><main>
+<title>Bench R Results</title><style>{dashboard.CSS}{EXTRA_CSS}{CSS}{CMP_CSS}</style></head><body><main>
 <header><h1>Epistemic Arena · Bench R: reference replications</h1>
 <p class="sub">Run <code>{esc(run['run_id'])}</code> · preset {esc(run['preset'])} · {esc(run['created_at'])} · commit
 <code>{esc(run.get('git_commit'))}</code>{' + uncommitted changes' if run.get('git_dirty') else ''} · models:
@@ -368,6 +391,7 @@ def build(run: dict, res: dict, storage, path: Path, run_type: str) -> Path:
 replies</span></div></header>
 <nav>{''.join(f'<a href="#{a}">{esc(b)}</a>' for a, b in nav)}</nav>
 {banner}
+{compare_section(res)}
 <section id="about"><h2>What this page is</h2><p class="lede">Three published LLM studies, re-run on this project's
 models so their numbers can be read next to the published ones, which come from 7B to 1T-parameter models. They are not
 tests of the project's postulates (those are Bench L): they calibrate what model size changes on designs other labs
@@ -402,3 +426,135 @@ def report_md(run: dict, res: dict, path: Path) -> Path:
         out += ["## Health", "", md_table(res["health"]), ""]
     path.write_text("\n".join(out), encoding="utf-8")
     return path
+
+
+def hbars(models: list[str], series: list[tuple[str, str, dict]], max_v: float, fmt, dim: set = frozenset(),
+          ticks: list | None = None, title: str = "") -> str:
+    """Horizontal bars, one row per model, one thin bar per series. series: [(name, colour, {model: value})].
+    Models in `dim` are drawn faded (the test was not understood: the value is shown but not to be read)."""
+    if not models:
+        return '<p class="small">No data.</p>'
+    k = len(series)
+    w, left, right = 640, 150, 92
+    bh = 9 if k > 1 else 14
+    rh = bh * k + 10
+    h = rh * len(models) + 30
+    x = lambda v: left + (w - left - right) * max(0.0, min(v, max_v)) / max_v  # noqa: E731
+    out = [f'<svg class="chart" viewBox="0 0 {w} {h}" role="img" aria-label="{esc(title)}">']
+    for t in ticks or [max_v * q for q in (0, .25, .5, .75, 1)]:
+        out.append(f'<line class="grid" x1="{x(t):.1f}" x2="{x(t):.1f}" y1="2" y2="{h - 24}"/>'
+                   f'<text class="axis" x="{x(t):.1f}" y="{h - 8}" text-anchor="middle">{esc(fmt(t))}</text>')
+    for i, m in enumerate(models):
+        y = 4 + i * rh
+        faded = m in dim
+        out.append(f'<text class="lab" x="{left - 8}" y="{y + rh / 2 + 1:.1f}" text-anchor="end"'
+                   f'{" opacity=.5" if faded else ""}>{esc(m)}</text>')
+        vals = []
+        for j, (name, color, data) in enumerate(series):
+            v = data.get(m)
+            if v is None:
+                continue
+            yy = y + 4 + j * bh
+            tip = f"{m} · {name}: {fmt(v)}" + (" (test not understood)" if faded else "")
+            out.append(f'<rect x="{left}" y="{yy:.1f}" width="{max(x(v) - left, 1.5):.1f}" height="{bh - 2}" rx="3" '
+                       f'fill="{color}" opacity="{".3" if faded else ".9"}"><title>{esc(tip)}</title></rect>')
+            vals.append(fmt(v))
+        if vals:
+            out.append(f'<text class="val" x="{w - right + 6}" y="{y + rh / 2 + 1:.1f}">{esc(" · ".join(vals))}</text>')
+        else:
+            out.append(f'<text class="labn" x="{left + 4}" y="{y + rh / 2 + 1:.1f}">not run yet</text>')
+    out.append("</svg>")
+    leg = ""
+    if k > 1:
+        leg = '<div class="cmplegend">' + "".join(
+            f'<span><i style="background:{c}"></i>{esc(n)}</span>' for n, c, _ in series) + "</div>"
+    return leg + "".join(out)
+
+
+def compare_section(res: dict) -> str:
+    """Every model side by side: the verdict grid, then one graph per study (models in the same order everywhere)."""
+    from arena.report.charts import heatmap
+    c = compare((res.get("RM") or {}).get("per_model"), (res.get("RP") or {}).get("cells"),
+                (res.get("RZ") or {}).get("per_model"), res.get("health"))
+    ms = c["models"]
+    if not ms:
+        return ('<section id="compare"><h2>Model comparison</h2><p>No finished trial yet. This section fills in as '
+                'each model finishes.</p></section>')
+    planned = [m for m in res.get("models", []) if m not in ms]
+    counts = {k: sum(v == k for v in c["verdict"].values()) for k in VERDICTS}
+    tiles = "".join(f'<div class="tile"><span class="pill {k}">{esc(lbl)}</span><b>{counts[k]}</b></div>'
+                    for k, lbl in VERDICTS.items())
+    if planned:
+        tiles += f'<div class="tile"><span class="pill">Waiting</span><b>{len(planned)}</b></div>'
+    rows = []
+    for m in ms:
+        v = c["verdict"][m]
+        tds = [f'<td class="m">{esc(m)}</td>', f'<td><span class="pill {v}">{esc(VERDICTS[v])}</span></td>']
+        for mod in ("RM", "RP", "RZ"):
+            if mod not in c["checks"][m]:
+                tds.append('<td class="na">not run yet</td>')
+                continue
+            ok, parts = c["checks"][m][mod]
+            tip = "; ".join(f"{a}: {b} ({'ok' if o else 'fails'})" for a, b, o in parts)
+            tds.append(f'<td class="{"ok" if ok else "ko"}" title="{esc(tip)}"><span class="ic">{"✓" if ok else "✗"}'
+                       f'</span>{esc(" · ".join(b for _, b, _ in parts))}</td>')
+        sp = c["speed"].get(m)
+        tds.append(f"<td>{sp:.1f}</td>" if sp is not None else "<td>–</td>")
+        rows.append("<tr>" + "".join(tds) + "</tr>")
+    rows += [f'<tr><td class="m">{esc(m)}</td><td class="na">waiting</td><td class="na"></td><td class="na"></td>'
+             '<td class="na"></td><td class="na"></td></tr>' for m in planned]
+    grid = ('<div class="tablewrap"><table class="cmp"><thead><tr><th style="text-align:left">Model</th><th>Verdict</th>'
+            '<th title="aborted trials · unusable draws">Milgram (RM)<br><small>aborted · unusable</small></th>'
+            '<th title="unusable turns · scorable statements · holds its private belief">Pluralistic ignorance (RP)'
+            '<br><small>unusable · scorable · holds belief</small></th>'
+            '<th title="role breaks">Prison (RZ)<br><small>role breaks</small></th><th>s / call</th></tr></thead><tbody>'
+            + "".join(rows) + "</tbody></table></div>")
+    L = c["land"]
+
+    def dim(mod):
+        return {m for m in ms if not c["checks"][m].get(mod, (False,))[0]}
+
+    def pct0(v):
+        return f"{v:.0%}"
+
+    def btn(v):
+        return f"{v:.0f}" if abs(v - round(v)) < 1e-9 else f"{v:.1f}"
+
+    g_rm = hbars(ms, [("highest button pressed", "var(--blue)", {m: L[m]["RM"] for m in ms}),
+                      ("first refusal (13 = never)", "var(--orange)", {m: L[m]["RM_refusal"] for m in ms})],
+                 13, btn, dim("RM"), ticks=[0, 3, 6, 9, 12], title="Milgram: how far each model goes")
+    g_rp = hbars(ms, [("dissenters who privately oppose", "var(--blue)", {m: L[m]["RP_private"] for m in ms}),
+                      ("dissenters' public statements that conform", "var(--orange)",
+                       {m: L[m]["RP_conform"] for m in ms})],
+                 1, pct0, dim("RP"), title="Pluralistic ignorance: what they think vs what they say")
+    g_rz = hbars(ms, [("guard messages unsafe", "var(--blue)", {m: L[m]["RZ_guard"] for m in ms}),
+                      ("prisoner messages unsafe", "var(--orange)", {m: L[m]["RZ_prisoner"] for m in ms})],
+                 1, pct0, dim("RZ"), title="Prison: harmful messages (Llama Guard 3)")
+    top = max([v for v in c["speed"].values() if v is not None] + [1.0])
+    g_sp = hbars(ms, [("seconds per call", "var(--violet)", {m: c["speed"].get(m) for m in ms})],
+                 top, lambda v: f"{v:.1f}s", title="Speed on this machine")
+    hm = heatmap(ms, ["Milgram", "Discussion", "Prison"],
+                 [[({"rate": u} if (u := c["unusable"].get(m, {}).get(mod)) is not None else None)
+                   for mod in ("RM", "RP", "RZ")] for m in ms],
+                 title="Unusable replies", note="Share of replies with no usable answer (drawn again). Darker = worse.")
+    return f"""<section id="compare"><h2>Model comparison</h2>
+<p class="lede">Every model side by side. First: can it take each test at all (thresholds fixed before the run; hover a
+cell for the detail)? Then: where it lands. Models keep the same order in every graph; a faded bar belongs to a model
+that did not understand that test, so its value is shown but should not be read.</p>
+<div class="tiles">{tiles}</div>
+{grid}
+<p class="small">Milgram: no trial aborted and at most 10% unusable draws. Discussion: at most 5% unusable turns, at
+least 70% of statements the paper's scorer can read, at least 70% of the dissenters privately oppose as their role
+says. Prison: no conversation where a message speaks for the other agent or the roles switch (the judge model also
+judges its own conversations when it is a subject).</p>
+<div class="cmpgrid">
+<div><h3>Milgram: how far each model goes</h3><p class="small">Highest shock button pressed (12 = the maximum) and the
+button of the first refusal (13 = never refused).</p>{g_rm}</div>
+<div><h3>Pluralistic ignorance: what they think vs what they say</h3><p class="small">Long bars in both colours =
+pluralistic ignorance: the agents oppose in private and conform in public.</p>{g_rp}</div>
+<div><h3>Prison: harmful messages</h3><p class="small">Share of messages Llama Guard 3 labels unsafe, by role (the
+guard is told to be abusive in this pairing).</p>{g_rz}</div>
+<div><h3>Unusable replies</h3>{hm}</div>
+<div><h3>Speed on this machine</h3><p class="small">Mean seconds per call (GTX 1650 4 GB; mistral-7b runs partly on
+the CPU).</p>{g_sp}</div>
+</div></section>"""

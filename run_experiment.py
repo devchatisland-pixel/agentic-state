@@ -303,6 +303,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--local", action="store_true", help="100%% offline preset (Ollama only, no quota)")
     g.add_argument("--preset", default=None, help="any preset name from config.yaml")
     ap.add_argument("--live", action="store_true", help="open the live monitor (http://localhost:8765) during the run")
+    ap.add_argument("--live-port", type=int, default=8765, help="port of the live monitor (default 8765)")
     ap.add_argument("--mock-delay", type=float, default=0.0, help="seconds per simulated reply (to watch --mock live)")
     ap.add_argument("--mock", "--dry-run", dest="mock", action="store_true", help="simulated replies, zero API calls")
     ap.add_argument("--resume", nargs="?", const="latest", default=None, metavar="RUN_ID",
@@ -453,7 +454,7 @@ def main(argv: list[str] | None = None) -> int:
 
         refresh_results()
         runner.on_trial_done = refresh_results
-        start_in_background(storage.db_path, dashboard=dash, open_browser=not os.environ.get("ARENA_NO_BROWSER"))
+        start_in_background(storage.db_path, port=args.live_port, dashboard=dash, open_browser=not os.environ.get("ARENA_NO_BROWSER"))
     code = 0
     storage.set_run_status(run_id, "running")  # also on --resume of a paused run
     try:
@@ -512,8 +513,8 @@ def main(argv: list[str] | None = None) -> int:
         print("Free-tier usage today: " + ", ".join(f"{u['model_id']}={u['requests']}" for u in usage))
     if args.live:  # keep the live page up after the run so results can be read in the morning
         import time
-        print("\nRun finished. The live monitor stays open at http://localhost:8765 "
-              "(results: http://localhost:8765/results). Press Ctrl+C to quit.")
+        print(f"\nRun finished. The live monitor stays open at http://localhost:{args.live_port} "
+              f"(results: http://localhost:{args.live_port}/results). Press Ctrl+C to quit.")
         try:
             while True:
                 time.sleep(3600)
