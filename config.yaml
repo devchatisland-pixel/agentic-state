@@ -96,7 +96,7 @@ models:
   llama3.2-3b:  {provider: ollama, model: "llama3.2:3b",       family: Meta-Llama,  max_tokens: 900}
   smollm2-1.7b: {provider: ollama, model: "smollm2:1.7b",      family: HuggingFace, max_tokens: 900}
   # Candidates screened on 25 Nov 2026 with scripts/model_screen.py (all official Ollama-library models, free to use)
-  qwen3.5-4b:   {provider: ollama, model: "qwen3.5:4b",        family: Qwen,       max_tokens: 900, params: {reasoning_effort: none}, options: {num_gpu: null}}  # 3.4 GB: may not fit the GPU with a 4096 context
+  qwen3.5-4b:   {provider: ollama, model: "qwen3.5:4b",        family: Qwen,       max_tokens: 900, params: {reasoning_effort: none}}  # 100% on the 4 GB GPU with a 4096 context (tested 28 Nov 2026)
   qwen3-1.7b:   {provider: ollama, model: "qwen3:1.7b",        family: Qwen,       max_tokens: 900, params: {reasoning_effort: none}}
   phi4-mini:    {provider: ollama, model: "phi4-mini:3.8b",    family: Microsoft,  max_tokens: 900}
   granite3.3-2b: {provider: ollama, model: "granite3.3:2b",    family: IBM,        max_tokens: 900}
@@ -106,7 +106,7 @@ models:
   hermes3-8b:   {provider: ollama, model: "hermes3:8b",        family: Meta-Llama, max_tokens: 900, options: {num_gpu: null}}
   # Added 28 Nov 2026 for the wide local screen (bench-screen-wide). mistral:7b (Q4_0, 4.4 GB) is larger than the
   # 4 GB GPU: Ollama places its layers (part on the CPU, slow).
-  ministral-3-3b: {provider: ollama, model: "ministral-3:3b",  family: Mistral,    max_tokens: 900, options: {num_gpu: null}}  # 3.0 GB: placed by Ollama
+  ministral-3-3b: {provider: ollama, model: "ministral-3:3b",  family: Mistral,    max_tokens: 900}  # 100% on the GPU (2.7 GB, tested 28 Nov 2026); left to Ollama it put half on the CPU
   mistral-7b:   {provider: ollama, model: "mistral:7b",        family: Mistral,    max_tokens: 900, options: {num_gpu: null}}
   granite4-3b:  {provider: ollama, model: "granite4:3b",       family: IBM,        max_tokens: 900}
   gemma3-1b:    {provider: ollama, model: "gemma3:1b",         family: Google,     max_tokens: 900}

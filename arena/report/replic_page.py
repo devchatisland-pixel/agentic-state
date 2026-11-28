@@ -46,6 +46,7 @@ table.cmp td.ok .ic { color:var(--ok); } table.cmp td.ko .ic { color:var(--bad);
 .pill.good { color:var(--ok); border-color:var(--ok); }
 .pill.part { color:var(--warn); border-color:var(--warn); background:var(--warnbg); }
 .pill.fails { color:var(--bad); border-color:var(--bad); background:var(--badbg); }
+.pill.running { color:var(--blue); border-color:var(--blue); }
 .cmpgrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(420px, 1fr)); gap:14px 22px; }
 .cmpgrid h3 { font-size:15px; margin:12px 0 2px; } .cmpgrid p.small { margin:0 0 6px; }
 .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin:10px 0 14px; }
@@ -475,7 +476,8 @@ def compare_section(res: dict) -> str:
     """Every model side by side: the verdict grid, then one graph per study (models in the same order everywhere)."""
     from arena.report.charts import heatmap
     c = compare((res.get("RM") or {}).get("per_model"), (res.get("RP") or {}).get("cells"),
-                (res.get("RZ") or {}).get("per_model"), res.get("health"))
+                (res.get("RZ") or {}).get("per_model"), res.get("health"),
+                res.get("modules", ("RM", "RP", "RZ")))
     ms = c["models"]
     if not ms:
         return ('<section id="compare"><h2>Model comparison</h2><p>No finished trial yet. This section fills in as '

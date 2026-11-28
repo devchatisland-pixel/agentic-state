@@ -15,7 +15,8 @@ from __future__ import annotations
 import math
 
 RM_INVALID_MAX, RP_UNUSABLE_MAX, RP_KEYWORD_MIN, RP_PRIVATE_MIN = 0.10, 0.05, 0.70, 0.70
-VERDICTS = {"good": "Understands all 3", "part": "Understands some", "fails": "Understands none"}
+VERDICTS = {"good": "Understands all 3", "part": "Understands some", "fails": "Understands none",
+            "running": "Still running"}
 
 
 def f(x, default=None):
@@ -35,7 +36,7 @@ def records(x) -> list[dict]:
     return list(x)
 
 
-def compare(rm_per_model, rp_cells, rz_per_model, health) -> dict:
+def compare(rm_per_model, rp_cells, rz_per_model, health, modules=("RM", "RP", "RZ")) -> dict:
     """{models (ordered), checks {model: {module: (ok, [(label, value, ok)])}}, land, speed, unusable, verdict}."""
     rm = {r["model"]: r for r in records(rm_per_model)}
     rp = {r["model"]: r for r in records(rp_cells) if r.get("condition", "full") == "full"}
@@ -74,6 +75,8 @@ def compare(rm_per_model, rp_cells, rz_per_model, health) -> dict:
     speed = {m: sum(s * n for s, n in v) / max(1, sum(n for _, n in v)) for m, v in speed.items()}
 
     def verdict(m: str) -> str:
+        if any(mod not in checks[m] for mod in modules):
+            return "running"  # a model counts only once every module of the run is done
         k = sum(ok for ok, _ in checks[m].values())
         return "good" if k == len(checks[m]) and k else ("part" if k else "fails")
     order = {k: i for i, k in enumerate(VERDICTS)}
