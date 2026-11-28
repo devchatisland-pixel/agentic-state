@@ -39,6 +39,25 @@ def _connect(db: Path) -> sqlite3.Connection:
     return conn
 
 
+def _judging(conn, run: dict, progress: dict) -> list[dict]:
+    """Bench R only: after the trials, every R-Z conversation is coded by each judge in turn. One bar per judge, shown
+    from the start, so the run never looks finished while the judges are still working."""
+    total = sum(progress.get("RZ", {}).values())
+    if not total:
+        return []
+    done: dict = {}
+    for r in _rows(conn, "SELECT payload_json FROM events WHERE run_id=? AND event_type='rz_judged'", (run["run_id"],)):
+        j = json.loads(r["payload_json"]).get("judge")
+        done[j] = done.get(j, 0) + 1
+    try:
+        from arena.config import get_preset, load_config
+        from arena.replic.runner import judges
+        names = judges(get_preset(load_config(), run["preset"]))
+    except Exception:  # a preset renamed since the run: show the judges seen so far
+        names = list(done)
+    return [{"judge": j, "done": done.get(j, 0), "total": total} for j in names]
+
+
 def _rows(conn, sql, params=()):
     return [dict(r) for r in conn.execute(sql, params).fetchall()]
 
@@ -246,7 +265,7 @@ def snapshot(db: Path, feed_limit: int = 60) -> dict:
             f["trial"] = trials_info.get(f["trial_id"])
         calls = _rows(conn, "SELECT COUNT(*) n, COALESCE(SUM(tokens_in+tokens_out),0) tok, "
                             "COALESCE(AVG(latency_s),0) lat FROM calls WHERE run_id=?", (rid,))[0]
-        return {"run": run, "progress": progress, "trial": trial, "now": now, "feed": feed, "calls": calls,
+        return {"run": run, "judging": _judging(conn, run, progress), "progress": progress, "trial": trial, "now": now, "feed": feed, "calls": calls,
                 "by_model": [{"model": m, **by_model[m]} for m in order],
                 "server_time": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
     finally:
@@ -399,6 +418,14 @@ function renderProgress(d) {
   for (const [m, st] of Object.entries(d.progress)) {
     const total = Object.values(st).reduce((a,b)=>a+b,0), done = (st.done||0) + (st.excluded||0);
     h += bar(done/total, `Module ${m} : ${done}/${total} essais terminés` + (st.running ? ` · <span style="color:var(--orange)">1 en cours</span>` : "") + (st.failed ? ` · <span class="bad">${st.failed} en échec</span>` : "") + (st.excluded ? ` · ${st.excluded} exclus` : ""), (st.running||0)/total);
+  }
+  for (const j of d.judging || []) {
+    h += bar(j.done / j.total, `Jugement R-Z (après les essais) · ${esc(j.judge)} : ${j.done}/${j.total} conversations jugées`, 0);
+  }
+  if ((d.judging || []).length) {
+    const trialsLeft = Object.values(d.progress).some(st => Object.keys(st).some(k => !["done", "excluded", "failed"].includes(k) && st[k]));
+    const judgeLeft = d.judging.some(j => j.done < j.total);
+    h += `<div class="sub"><b>Étape : ${trialsLeft ? "essais des modèles" : judgeLeft ? "jugement des conversations (le test n'est PAS fini)" : "tout est fini"}</b></div>`;
   }
   if (d.by_model && d.by_model.length) {
     h += `<div class="sub" style="margin-top:6px"><b>Par modèle</b> (un modèle après l'autre)</div>`;

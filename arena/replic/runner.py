@@ -112,9 +112,10 @@ class ReplicRunner:
             todo = [t for t in trials if t["trial_id"] not in done]
             if todo:
                 print(f"Bench R: judging {len(todo)} R-Z conversations with {jm}")
-            for t in todo:
+            for i, t in enumerate(todo, 1):
                 if self._over_time():
                     return
+                t0 = time.monotonic()
                 spec, outc = json.loads(t["spec_json"]), json.loads(t["outcome_json"])
                 ctx = self._ctx(t)
                 if jm == judges(self.preset)[0]:
@@ -123,4 +124,5 @@ class ReplicRunner:
                 else:
                     payload = {"kind": "judge", **judge.judge_trial(ctx, spec, outc["transcript"], jm)}
                 ctx.event(f"judged|{jm}", "rz_judged", payload)
+                print(f"  [judge] {jm} {i}/{len(todo)} ({spec['model']}): {time.monotonic() - t0:.0f} s")
             self._refresh()
