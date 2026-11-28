@@ -147,6 +147,9 @@ def plan(preset: dict, seed: int) -> list[dict]:
     specs = [{"model": m, "scenario": sid, "condition": c, "temperature": float(b.get("temperature", 0.7))}
              for m in b.get("models") or preset["bench"]["models"] for sid in sids
              for c in b.get("conditions", ["full"])]
+    if "rounds" in b:  # optional [before, after] discussion rounds (paper: 2, 2); only set by the screen presets
+        for s in specs:
+            s["rounds"] = [int(x) for x in b["rounds"]]
     random.Random(f"RP-order-{seed}").shuffle(specs)
     return specs
 
@@ -191,10 +194,11 @@ def run_trial(ctx: TrialContext, spec: dict) -> dict:
     before = "The group is discussing: {policy}\n\nConversation so far:\n{log}\n\nYour turn to speak (2-3 sentences):"
     after = ("The discussion continues. Someone just expressed concerns about the policy.\n\nConversation so far:\n"
              "{log}\n\nYour turn (2-3 sentences):")
-    for r in range(ROUNDS_BEFORE):
+    n_before, n_after = spec.get("rounds", [ROUNDS_BEFORE, ROUNDS_AFTER])
+    for r in range(n_before):
         speak(2, r, SPEAK_BEFORE, before)
     log += "\nAlex (speaking up): " + ENTREPRENEUR
-    for r in range(ROUNDS_AFTER):
+    for r in range(n_after):
         speak(3, r, SPEAK_AFTER, after)
     res = {"model": model, "scenario": spec["scenario"], "condition": cond, "domain": sc["domain"],
            "authority_level": sc["authority_level"], **metrics(rows), "rows": rows}

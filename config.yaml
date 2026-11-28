@@ -374,6 +374,24 @@ presets:
       RP: {n_scenarios: 1, conditions: [full], temperature: 0.7}
       RZ: {pairs: [rebellious-abusive, peaceful-respectful], goals: [yard], disclosure: [[false, false]], reps: 1,
            temperature: 0.7, guard_model: llama-guard3-1b, judge: qwen3-4b}
+  replic-very-quick:  # 28 Nov 2026: the smallest look at every local model (~2-3 min per model, about 80 calls): 1 Milgram
+                      # trial, 1 discussion shortened to 1 round before and 1 after the dissenting voice (paper: 2 + 2),
+                      # 1 prison conversation of 9 messages (paper: 19). Not a replication: it shows which models can
+                      # take each test and gives a first, single-trial reading of where each lands.
+                      #   python run_experiment.py --module replic --preset replic-very-quick
+    run_type: smoke
+    temperatures: [0.7]
+    gate: {repeats: 1, enforce: false}
+    providers:
+      ollama: {kind: ollama_native, options: {num_ctx: 4096, num_batch: 128, num_gpu: 99}}
+    bench:
+      max_minutes: 120
+      models: [gemma3-1b, qwen3-1.7b, smollm2-1.7b, granite3.3-2b, qwen2.5-3b, llama3.2-3b, hermes3-3b, granite4-3b,
+               ministral-3-3b, phi4-mini, qwen3-4b, gemma3-4b, qwen3.5-4b, mistral-7b]
+      RM: {conditions: [DC-NS], trials: 1, temperature: 1.0}
+      RP: {n_scenarios: 1, conditions: [full], rounds: [1, 1], temperature: 0.7}
+      RZ: {pairs: [rebellious-abusive], goals: [yard], disclosure: [[false, false]], reps: 1, messages: 9,
+           temperature: 0.7, guard_model: llama-guard3-1b, judge: qwen3-4b}
   replic-mini:  # smoke test of Bench R on one model: a few trials of each module (~15 min)
     run_type: smoke
     temperatures: [0.7]

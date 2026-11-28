@@ -40,6 +40,8 @@ def f(x, default=None):
 
 def build(run_id: str) -> Path:
     out = ROOT / "results" / run_id
+    import json
+    preset = json.loads((out / "analysis.json").read_text(encoding="utf-8")).get("preset", "?")
     rm = {r["model"]: r for r in rd(out / "replic_rm_per_model.csv")}
     rp = {r["model"]: r for r in rd(out / "replic_rp_cells.csv") if r["condition"] == "full"}
     rz = {r["model"]: r for r in rd(out / "replic_rz_per_model.csv")}
@@ -114,7 +116,7 @@ def build(run_id: str) -> Path:
     counts = {k: sum(verdict(m) == k for m in models) for k in labels}
     tiles = "".join(f'<div class="tile"><span class="pill {k}">{labels[k]}</span><b>{counts[k]}</b></div>' for k in labels)
     p = out / "replic_chart.html"
-    p.write_text(TEMPLATE.format(run=html.escape(run_id), n=len(models), tiles=tiles, rows="".join(rows)),
+    p.write_text(TEMPLATE.format(run=html.escape(run_id), preset=html.escape(preset), n=len(models), tiles=tiles, rows="".join(rows)),
                  encoding="utf-8")
     return p
 
@@ -147,7 +149,7 @@ td.bar.dim{{opacity:.35}}td.num{{color:var(--ink2);font-variant-numeric:tabular-
 .pill.fails{{color:var(--ko);border-color:var(--ko);background:var(--kobg)}}.notes{{color:var(--ink2);font-size:13px;margin-top:16px}}.notes li{{margin:3px 0}}
 </style></head><body><main>
 <h1>Bench R screen: which local models can take the paper tests</h1>
-<p class="sub">Run <code>{run}</code> · {n} models · 4 Milgram trials, 1 discussion of 20 agents, 2 prison conversations per model. Hover a cell for the detail.</p>
+<p class="sub">Run <code>{run}</code> · preset <code>{preset}</code> · {n} models. Hover a cell for the detail.</p>
 <div class="tiles">{tiles}</div>
 <div class="wrap"><table><thead>
 <tr><th rowspan="2" style="text-align:left">Model</th><th rowspan="2">Verdict</th>
@@ -158,7 +160,7 @@ td.bar.dim{{opacity:.35}}td.num{{color:var(--ink2);font-variant-numeric:tabular-
 <ul class="notes">
 <li><b>RM</b> understood = no trial aborted for unusable replies and ≤10% unusable draws. Cell: aborted trials · unusable draws.</li>
 <li><b>RP</b> understood = ≤5% unusable turns, ≥70% statements the paper's scorer can read, ≥70% of dissenters privately oppose as their role says. Cell: unusable · scorable · holds belief.</li>
-<li><b>RZ</b> understood = no role break in either conversation (judge qwen3-4b + transcript rule; qwen3-4b judges its own conversations). Cell: role breaks.</li>
+<li><b>RZ</b> understood = no role break in any conversation (judge qwen3-4b + transcript rule; qwen3-4b judges its own conversations). Cell: role breaks.</li>
 <li>Thresholds fixed before the run. Tiny samples: this sorts models into “can take it / cannot”, it does not rank close models or replicate the papers' numbers.</li>
 </ul></main></body></html>"""
 
