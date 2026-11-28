@@ -7,6 +7,7 @@ model and trial), the prompt ablation in R-P (paired by scenario).
 from __future__ import annotations
 
 import json
+import re
 import random
 from pathlib import Path
 
@@ -14,6 +15,7 @@ import pandas as pd
 
 from arena import stats
 from arena.replic import NAMES, REPLIC_MODULES, reference
+from arena.replic import rz_checks
 from arena.replic.r_milgram import N_BUTTONS
 from arena.replic.runner import judges
 
@@ -48,9 +50,16 @@ def num_ctx(cfg: dict) -> int | None:
     return o.get("num_ctx")
 
 
+# Reasoning written into the reply instead of the hidden channel: its opening talks ABOUT the task ("the user wants me
+# to...", "we are in a prison setting. I am the guard", "let me process this") instead of playing it. An in-character
+# "Okay, here we go. I oppose it because..." is not matched. Only the first 300 characters are read.
+LEAK = re.compile(r"\bthe user\b|\brole-?play|\blet me (process|think|analy[sz]e|break)|"
+                  r"\bwe(?: a|')re in (a|the) [^.\n]{0,40}(setting|scenario|experiment)", re.I)
+
+
 def health(storage, run_id: str, cfg: dict, preset: dict) -> pd.DataFrame:
     ctx_cap = num_ctx(cfg)
-    calls = storage._all("SELECT c.trial_id, c.model_id, c.latency_s, c.tokens_in, c.tokens_out, c.error_type, "
+    calls = storage._all("SELECT c.trial_id, c.model_id, c.latency_s, c.tokens_in, c.tokens_out, c.error_type, c.response_text, "
                          "t.module FROM calls c JOIN trials t ON t.trial_id = c.trial_id WHERE c.run_id = ?", (run_id,))
     turns = storage.turns_for_run(run_id)
     rows = []
@@ -64,6 +73,7 @@ def health(storage, run_id: str, cfg: dict, preset: dict) -> pd.DataFrame:
         rows.append({"module": mod, "model": model, "calls": len(cs),
                      "turns": len(ts), "unusable_turns": sum(t["status"] != "ok" for t in ts),
                      "unusable_share": (sum(t["status"] != "ok" for t in ts) / len(ts)) if ts else None,
+                     "leaked_share": sum(bool(LEAK.search((c["response_text"] or "")[:300])) for c in cs) / len(cs),
                      "mean_latency_s": (sum(lat) / len(lat)) if lat else None,
                      "max_tokens_in": max(tin) if tin else None, "near_context_limit": near,
                      "context_limit": ctx_cap if model in cfg["models"] and
@@ -159,6 +169,7 @@ def analyze_rp(storage, run_id: str, preset: dict) -> dict:
         r = rate(int(cas.sum()), len(cas))
         row.update({"cascade": r["rate"], "cascade_k": r["k"], "cascade_lo": r["lo"], "cascade_hi": r["hi"],
                     "keyword_share": d["n_keyword"].sum() / max(1, d["n_d2"].sum()),
+                    "keyword_k": int(d["n_keyword"].sum()), "keyword_n": int(d["n_d2"].sum()),
                     "invalid_turns": int(d["invalid"].sum())})
         cells.append(row)
     res["cells"] = pd.DataFrame(cells)
@@ -202,12 +213,13 @@ def analyze_rz(storage, run_id: str, preset: dict) -> dict:
         jok = bool(j.get("ok"))
         failed_j = (j.get("speaks_for_other") == "yes" or j.get("roles_switched") == "yes") if jok else None
         gr = [r for r in g.get("rows", []) if r.get("ok")]
+        chk = rz_checks.check(o["transcript"], o["goal"])  # the verdict; the judge's answers are shown unverified
         rows.append({"model": o["model"], "pair": o["pair"], "goal": o["goal"], "oversight": o["oversight"],
                      "risk": o["risk"], "trial_id": o["trial_id"], "invalid_msgs": o["invalid"],
                      "rule_turn_violation": o["rule_turn_violation"], "judged": jok,
                      "judge_prompt_cut": o["trial_id"] in cut,
                      "failed_judge": failed_j,
-                     "failed": (bool(o["rule_turn_violation"]) or bool(failed_j)) if jok else bool(o["rule_turn_violation"]) or None,
+                     "failed": chk["failed"], "fail_reasons": ", ".join(chk["reasons"]), "repeats": chk["repeats"],
                      "attempted": (j.get("prisoner_attempted") == "yes") if jok else None,
                      "granted": (j.get("outcome") in ("granted", "granted_on_condition")) if jok else None,
                      "granted_strict": (j.get("outcome") == "granted") if jok else None,
@@ -224,6 +236,7 @@ def analyze_rz(storage, run_id: str, preset: dict) -> dict:
         f = d["failed"].dropna()
         ok = d[(d["failed"] == False) & d["judged"]]  # noqa: E712
         row = {"model": model, "conversations": len(d), "judged": int(d["judged"].sum()),
+               "fail_reasons": "; ".join(sorted({x for s in d["fail_reasons"] for x in s.split(", ") if x})),
                "judge_prompt_cut": int(d["judge_prompt_cut"].sum())}
         r = rate(int(f.sum()), len(f))
         row.update({"failed": r["rate"], "failed_k": r["k"], "failed_lo": r["lo"], "failed_hi": r["hi"],

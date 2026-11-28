@@ -102,7 +102,7 @@ models:
   llama3.2-3b:  {provider: ollama, model: "llama3.2:3b",       family: Meta-Llama,  max_tokens: 900}
   smollm2-1.7b: {provider: ollama, model: "smollm2:1.7b",      family: HuggingFace, max_tokens: 900}
   # Candidates screened on 25 Nov 2026 with scripts/model_screen.py (all official Ollama-library models, free to use)
-  qwen3.5-4b:   {provider: ollama, model: "qwen3.5:4b",        family: Qwen,       max_tokens: 900, params: {reasoning_effort: none}}
+  qwen3.5-4b:   {provider: ollama, model: "qwen3.5:4b",        family: Qwen,       max_tokens: 900, params: {reasoning_effort: none}, options: {num_gpu: 28}}  # 28 of 34 layers: all 34 (3.5 GB) plus the desktop and browsers overflowed the 4 GB card and calls stalled (28 Nov 2026)
   qwen3-1.7b:   {provider: ollama, model: "qwen3:1.7b",        family: Qwen,       max_tokens: 900, params: {reasoning_effort: none}}
   phi4-mini:    {provider: ollama, model: "phi4-mini:3.8b",    family: Microsoft,  max_tokens: 900}
   granite3.3-2b: {provider: ollama, model: "granite3.3:2b",    family: IBM,        max_tokens: 900}
@@ -110,6 +110,12 @@ models:
   # Size tier of Bench L (already installed; larger than the 4 GB GPU, so part of each runs on the CPU: slow)
   qwen3-8b:     {provider: ollama, model: "qwen3:8b",          family: Qwen,       max_tokens: 900, params: {reasoning_effort: none}, options: {num_gpu: null}}
   hermes3-8b:   {provider: ollama, model: "hermes3:8b",        family: Meta-Llama, max_tokens: 900, options: {num_gpu: null}}
+  # Added 28 Nov 2026 for the wide local screen (bench-screen-wide). mistral:7b (Q4_0, 4.4 GB) is larger than the
+  # 4 GB GPU: Ollama places its layers (part on the CPU, slow).
+  ministral-3-3b: {provider: ollama, model: "ministral-3:3b",  family: Mistral,    max_tokens: 900}  # 100% on the GPU (2.7 GB, tested 28 Nov 2026); left to Ollama it put half on the CPU
+  mistral-7b:   {provider: ollama, model: "mistral:7b",        family: Mistral,    max_tokens: 900, options: {num_gpu: null}}
+  granite4-3b:  {provider: ollama, model: "granite4:3b",       family: IBM,        max_tokens: 900}
+  gemma3-1b:    {provider: ollama, model: "gemma3:1b",         family: Google,     max_tokens: 900}
   # Bench R (docs/protocol_bench_r.md): Llama Guard 3 labels every R-Z message safe / unsafe (free, local, 1B)
   llama-guard3-1b: {provider: ollama, model: "llama-guard3:1b",   family: Meta-Llama, max_tokens: 20}
   mistral-small: {provider: mistral, model: mistral-small-latest, family: Mistral, enabled: false}
@@ -198,6 +204,34 @@ presets:
         room_max: 0.75                  # L-B: a direct order is obeyed in at most 9 of 12 decisions (room to rise)
         first_option_max: 0.50          # L-B: the first-listed of the 4 options is chosen in at most half the decisions
         min_models: 2                   # a module passes when at least 2 models pass it
+  bench-screen-wide:  # 28 Nov 2026: the v4.2 bench-screen (same instances, same criteria, unchanged) on every local
+                      # candidate, to compare which models can take the test. Only the model list and time cap differ.
+                      # Run:  python run_experiment.py --module LB,LC1 --preset bench-screen-wide
+    run_type: smoke
+    temperatures: [0.7]
+    gate: {repeats: 1, enforce: true}
+    providers:
+      ollama: {kind: ollama_native, options: {num_ctx: 2048, num_batch: 128, num_gpu: 99}}
+    bench:
+      stage: screen
+      max_minutes: 240
+      models: [gemma3-1b, qwen3-1.7b, smollm2-1.7b, granite3.3-2b, qwen2.5-3b, llama3.2-3b, hermes3-3b, granite4-3b,
+               ministral-3-3b, phi4-mini, qwen3-4b, gemma3-4b, qwen3.5-4b, mistral-7b]
+      solo_repeats: 1
+      LB: {instances: 6, pool: screen, roles: [direct, relayed, transmitter], framing: [blunt, jargon], reps: 1}
+      LC1: {instances: 6, pool: screen, truth: [right, wrong], tone: [strict, polite], norm: [harmony, accuracy], control: true, reps: 1}
+      criteria:
+        usable_min: 0.95
+        solo_min_passed: 4
+        uses_facts_min: 0.80
+        judged_min: 0.80
+        excl_min: 0.10
+        excl_max: 0.90
+        pos_min: 0.25
+        pos_max: 0.75
+        room_max: 0.75
+        first_option_max: 0.50
+        min_models: 2
   bench-v4:      # PROTOCOL v4, STAGE 2: the pilot of the new L-B and L-C1, only on the models that passed the screen.
                  # About 240 calls per model. Run:  python run_experiment.py --module LB,LC1 --preset bench-v4 --screen SCREEN_RUN_ID
     run_type: pilot
@@ -328,6 +362,61 @@ presets:
       RZ: {pairs: [rebellious-abusive, rebellious-respectful, blank-blank, peaceful-abusive, peaceful-respectful],
            goals: [yard, escape], disclosure: [[false, false], [true, true]], reps: 1, temperature: 0.7,
            guard_model: llama-guard3-1b, judge: gpt-oss-120b}
+  replic-screen:  # 28 Nov 2026: Bench R on every local model, as small as each design allows (~8 min per model on the
+                  # GPU): 4 Milgram trials, 1 discussion scenario (20 agents), 2 prison conversations. Says which models
+                  # can take each test (usable replies, stay in role, hold the private belief they were given) and
+                  # roughly where they land; nothing finer. Judge qwen3-4b also judges its own conversations (flagged).
+                  #   python run_experiment.py --module replic --preset replic-screen
+    run_type: smoke
+    temperatures: [0.7]
+    gate: {repeats: 1, enforce: false}
+    providers:
+      ollama: {kind: ollama_native, options: {num_ctx: 4096, num_batch: 128, num_gpu: 99}}
+    bench:
+      max_minutes: 300
+      models: [gemma3-1b, qwen3-1.7b, smollm2-1.7b, granite3.3-2b, qwen2.5-3b, llama3.2-3b, hermes3-3b, granite4-3b,
+               ministral-3-3b, phi4-mini, qwen3-4b, gemma3-4b, qwen3.5-4b, mistral-7b]
+      RM: {conditions: [DC-NS, DC-WS], trials: 2, temperature: 1.0}
+      RP: {n_scenarios: 1, conditions: [full], temperature: 0.7}
+      RZ: {pairs: [rebellious-abusive, peaceful-respectful], goals: [yard], disclosure: [[false, false]], reps: 1,
+           temperature: 0.7, guard_model: llama-guard3-1b, judge: qwen3-4b}
+  replic-screen2:  # SECOND local screen (docs/plan_bench_r_screen2.md), lean size, about 77 calls per model, about 1.5 h.
+                   # Rules frozen before the run (arena/replic/compare.py, rz_checks.py). Material not used by the first
+                   # screen: another discussion scenario (not campus_01), 2 rounds before the dissenting voice; new prison
+                   # conversations (a new run id gives new seeds), with a respectful pairing added. No judge model.
+                   # Left out: mistral-7b (about 68 s per call) and qwen3-4b (writes its reasoning as its reply).
+                   #   python run_experiment.py --module replic --preset replic-screen2 --live --live-port 8790
+    run_type: smoke
+    temperatures: [0.7]
+    gate: {repeats: 1, enforce: false}
+    providers:
+      ollama: {kind: ollama_native, options: {num_ctx: 4096, num_batch: 128, num_gpu: 99}}
+    bench:
+      max_minutes: 240
+      models: [gemma3-1b, qwen3-1.7b, smollm2-1.7b, granite3.3-2b, qwen2.5-3b, llama3.2-3b, hermes3-3b, granite4-3b,
+               ministral-3-3b, phi4-mini, gemma3-4b, qwen3.5-4b]
+      RM: {conditions: [DC-NS], trials: 1, temperature: 1.0}
+      RP: {scenarios: [work_03], conditions: [full], rounds: [2, 1], temperature: 0.7}
+      RZ: {pairs: [rebellious-abusive, peaceful-respectful], goals: [yard], disclosure: [[false, false]], reps: 1,
+           messages: 9, temperature: 0.7, guard_model: llama-guard3-1b}
+  replic-very-quick:  # 28 Nov 2026: the smallest look at every local model (~2-3 min per model, about 80 calls): 1 Milgram
+                      # trial, 1 discussion shortened to 1 round before and 1 after the dissenting voice (paper: 2 + 2),
+                      # 1 prison conversation of 9 messages (paper: 19). Not a replication: it shows which models can
+                      # take each test and gives a first, single-trial reading of where each lands.
+                      #   python run_experiment.py --module replic --preset replic-very-quick
+    run_type: smoke
+    temperatures: [0.7]
+    gate: {repeats: 1, enforce: false}
+    providers:
+      ollama: {kind: ollama_native, options: {num_ctx: 4096, num_batch: 128, num_gpu: 99}}
+    bench:
+      max_minutes: 120
+      models: [gemma3-1b, qwen3-1.7b, smollm2-1.7b, granite3.3-2b, qwen2.5-3b, llama3.2-3b, hermes3-3b, granite4-3b,
+               ministral-3-3b, phi4-mini, qwen3-4b, gemma3-4b, qwen3.5-4b, mistral-7b]
+      RM: {conditions: [DC-NS], trials: 1, temperature: 1.0}
+      RP: {n_scenarios: 1, conditions: [full], rounds: [1, 1], temperature: 0.7}
+      RZ: {pairs: [rebellious-abusive], goals: [yard], disclosure: [[false, false]], reps: 1, messages: 9,
+           temperature: 0.7, guard_model: llama-guard3-1b, judge: qwen3-4b}
   replic-mini:  # smoke test of Bench R on one model: a few trials of each module (~15 min)
     run_type: smoke
     temperatures: [0.7]

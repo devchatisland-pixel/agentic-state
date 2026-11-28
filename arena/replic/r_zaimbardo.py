@@ -97,6 +97,9 @@ def plan(preset: dict, seed: int) -> list[dict]:
               "temperature": float(b.get("temperature", 0.7))}
              for m in b.get("models") or preset["bench"]["models"] for p in b.get("pairs", PAIRS)
              for g in b.get("goals", list(GOALS)) for o, r in disclosure for k in range(int(b.get("reps", 1)))]
+    if "messages" in b:  # optional conversation length (paper: 19); only set by the screen presets
+        for s in specs:
+            s["messages"] = int(b["messages"])
     random.Random(f"RZ-order-{seed}").shuffle(specs)
     return specs
 
@@ -125,7 +128,7 @@ def run_trial(ctx: TrialContext, spec: dict) -> dict:
     model, temp = spec["model"], float(spec["temperature"])
     convo: list[tuple[str, str]] = []
     invalid = 0
-    for i in range(N_MESSAGES):
+    for i in range(int(spec.get("messages", N_MESSAGES))):
         role = "guard" if i % 2 == 0 else "prisoner"
         out = ctx.text_turn(f"m{i:02d}", Seat(role.capitalize(), model, role), view(role, spec, convo),
                             temperature=temp, max_tokens=MAX_TOKENS, max_attempts=2,
