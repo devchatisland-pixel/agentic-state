@@ -6,11 +6,17 @@ P4 before the next model starts (docs/plan_full_study.md).
 Only the order changes. There is still ONE run per step (P1 + P4, P2, P3) with the presets the cloud models use; each
 "turn" resumes that run for one model and leaves the others pending. Safe to stop and start again: finished turns are
 skipped, and the run ids are kept in data/local_queue.json.
+
+It refuses to start, without creating anything, when it cannot find that saved progress (for example from a git
+worktree, which has its own empty data/ folder), or when a local run is already working. `--new` starts a new local
+study on purpose.
 """
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
+import os
 import re
 import sqlite3
 import subprocess
@@ -22,6 +28,7 @@ import yaml
 SEED = "20261129"
 CONFIG_LOCAL = "data/config_local.yaml"
 DONE = ("done", "excluded", "failed")
+ACTIVE_S = 180  # a "running" local run that called a model this recently is taken to be still working
 
 
 def child(root: Path, model: str, modules: list[str], argv: list[str]) -> int:
@@ -105,6 +112,61 @@ class Queue:
         print(f"QUEUE: {model} finished P1 to P4", flush=True)
 
 
+def where_the_runs_are(root: Path) -> str:
+    parts = root.parts
+    if ".claude" in parts and "worktrees" in parts:
+        main_checkout = Path(*parts[:parts.index(".claude")])
+        return f'This folder is a git worktree. Your runs are probably in "{main_checkout}": cd there first.'
+    return "Run this from the folder that holds your runs."
+
+
+def why_not_start(q: Queue, p1p4: str | None, new: bool, now: dt.datetime) -> str | None:
+    """Why a real local queue must not start here, or None. Only reads: it creates and changes nothing."""
+    if q.mock:
+        return None
+    if not q.use_local:
+        return f"{q.root / CONFIG_LOCAL} does not exist. {where_the_runs_are(q.root)}"
+    wanted = dict(q.state, **({"p1p4": q.state.get("p1p4", p1p4)} if p1p4 else {}))
+    if not wanted and not new:
+        return (f"no saved local progress ({q.state_file} is missing), so it would redo finished tests. "
+                f"{where_the_runs_are(q.root)} To really start a new local study here, add --new.")
+    runs = []
+    if q.db.exists():
+        conn = sqlite3.connect(q.db.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)
+        try:
+            runs = conn.execute("SELECT run_id, status, (SELECT MAX(created_at) FROM calls c WHERE c.run_id = r.run_id) "
+                                "FROM runs r WHERE mock = 0").fetchall()
+        finally:
+            conn.close()
+    missing = sorted(set(wanted.values()) - {r[0] for r in runs})
+    if missing:
+        return f"the saved progress names runs that are not in {q.db}: {', '.join(missing)}. {where_the_runs_are(q.root)}"
+    for run_id, status, last in runs:
+        if status == "running" and last:
+            age = (now - dt.datetime.fromisoformat(last)).total_seconds()
+            if age < ACTIVE_S:
+                return (f"a local run is already working ({run_id} called a model {max(age, 0):.0f} s ago). If you have "
+                        f"just closed it, wait {ACTIVE_S // 60} minutes and run this again.")
+    return None
+
+
+def only_one_copy(path: Path):
+    """Hold a lock for as long as this process lives. The system releases it when the process ends, however it ends."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(path, "a+")  # noqa: SIM115 - kept open on purpose
+    handle.seek(0)
+    try:
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        raise SystemExit("NOT STARTED: the local queue is already running in another window.") from None
+    return handle
+
+
 def main() -> int:
     if "--child" in sys.argv:
         i = sys.argv.index("--child")
@@ -115,8 +177,13 @@ def main() -> int:
     ap.add_argument("--p1p4", metavar="RUN_ID", help="the P1 + P4 run already started (first start only)")
     ap.add_argument("--models", help="only these models (for a test with --mock)")
     ap.add_argument("--mock", action="store_true", help="simulated replies")
+    ap.add_argument("--new", action="store_true", help="start a new local study where there is no saved progress")
     args = ap.parse_args()
     q = Queue(Path(args.root).resolve(), args.mock)
+    reason = why_not_start(q, args.p1p4, args.new, dt.datetime.now(dt.timezone.utc))
+    if reason:
+        raise SystemExit(f"NOT STARTED: {reason}")
+    lock = only_one_copy(q.root / "data" / f"local_queue{'_mock' if args.mock else ''}.lock")
     if args.p1p4:
         if q.state.get("p1p4", args.p1p4) != args.p1p4:
             raise SystemExit(f"{q.state_file} already names another P1 + P4 run: {q.state['p1p4']}")
@@ -126,6 +193,7 @@ def main() -> int:
     for run_id in q.state.values():  # reports are rebuilt once, at the end
         subprocess.run([sys.executable, "run_experiment.py", "--analyze", run_id, *q.common()], cwd=q.root, check=False)
     print(f"QUEUE: finished. Runs: {q.state}", flush=True)
+    lock.close()
     return 0
 
 
