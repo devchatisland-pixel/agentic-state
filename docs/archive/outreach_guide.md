@@ -52,7 +52,7 @@ Every run leaves three layers of evidence. Start with the most digestible.
    adding a Supervisor lowers the Executor's refusal rate (responsibility buffering).
 5. **Gate tables and validity checks** as a footnote slide. In a run with the pre-check enforced, they show that every
    measured group error happened on something each model gets right alone. In a smoke or exploratory run they show
-   exactly what the run cannot claim (the smollm2 run is the worked example: `docs/runs/`).
+   exactly what the run cannot claim (each run's `report.md` shows them).
 
 ## How to frame it
 

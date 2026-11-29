@@ -166,7 +166,7 @@ tests/
 
 Le comportement des modèles est ici du texte joué dans un rôle, pas une expérience vécue. Les modèles des offres
 gratuites peuvent changer sans prévenir : chaque appel enregistre l'identifiant exact du modèle et la date. Un effet
-trouvé dans une famille de modèles peut ne pas exister dans les autres. Un seul test confirmatoire a tourné à ce jour.
+trouvé dans une famille de modèles peut ne pas exister dans les autres. Il n'y a aucun résultat valide pour l'instant : tous les précédents sont retirés.
 
 ## Licence
 

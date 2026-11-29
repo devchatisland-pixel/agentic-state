@@ -127,7 +127,7 @@ presets:
   # private probe in a separate call. Run with:  python run_experiment.py --module bench --preset bench-local
   # Trials of one model run together (model-major), so Ollama loads each model once.
   bench-local:
-    # Models chosen by scripts/model_screen.py (docs/runs/model_screen_20261125.md): the ones that read short prompts,
+    # Models chosen by scripts/model_screen.py (screen of 25 Nov 2026; its write-up was removed): the ones that read short prompts,
     # copy numbers and answer in one enum, ordered fastest first (a night can be stopped early and keeps its results).
     # About 2,000 calls per model: roughly 10 hours in total on a GTX 1650.
     run_type: pilot                     # exploratory: n per cell is large enough to estimate effects (not confirmatory)

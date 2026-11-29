@@ -167,7 +167,7 @@ tests/
 
 Model behaviour here is text produced in a role, not lived experience. Free-tier API models can change without
 notice: every call records the exact model id and date. Effects found in one model family may not hold in others.
-Only one confirmatory test has run so far.
+There is no valid result at the moment: every earlier one is withdrawn.
 
 ## Licence
 
