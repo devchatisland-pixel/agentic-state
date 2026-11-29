@@ -87,11 +87,17 @@ working.
 Gemini's order: finish C2, then its part of C3, then C4 and C5.
 
 **One command starts or resumes C2 to C4** from any terminal, without touching the local runs (add `--list` to only see
-what is left). A model that reaches its daily limit is left for the next time, and the next model goes on:
+what is left). The providers run side by side, one model at a time within each. A model that reaches its daily limit is
+left for the next time, and that provider's next model goes on. `--only MODEL --step P2|P3|P1P4` runs one test of one
+model on its own, beside the rest; a model never runs in two processes at once.
 
 ```
 uv run --no-sync python scripts/cloud_queue.py
 ```
+
+**From the overview page**, every unfinished cloud test has its own Resume or Start button, and Pause stops before the
+next trial (a solo check or a P4 colony in progress finishes first). A stopped box says why (`data/stops/`). The local
+tests stay one queue, with its own Pause and Resume.
 
 Commands, from `G:\EXPERIENCE IA` (prefix: `uv run --no-sync python run_experiment.py`):
 

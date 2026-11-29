@@ -6,8 +6,13 @@
 A test with no run yet is shown as planned, with what it waits for (docs/plan_full_study.md). Each model takes each
 test once; screens run before that stage was dropped are not shown. It shows progress, and on each finished P2 or P3
 test a quality label (arena/bench/quality_labels.py: which of the former screen's pass marks the test meets), never the
-test's results. It opens the SQLite databases read-only (safe while runs are writing) and never
-starts, stops or changes a run. Progress needs only the standard library and PyYAML; the labels need the arena
+test's results. A running test shows an estimate of the time it has left. It opens the SQLite databases read-only (safe
+while runs are writing).
+
+Its Pause and Resume buttons are the only things that act (live_controls.py): Pause makes a queue end before its next
+trial; Resume starts the queue again, and a resumed cloud queue calls the free-API models. The page listens on this
+computer only, refuses requests for any other host name, and accepts a button press only with the token written in the
+page it served. Progress needs only the standard library and PyYAML; the labels need the arena
 package and its requirements.
 """
 from __future__ import annotations
@@ -16,11 +21,17 @@ import argparse
 import datetime as dt
 import html
 import json
+import secrets
 import sqlite3
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs
 
 import yaml
+
+import live_controls
 
 DATABASES = ("data/arena.sqlite", "data/arena_local.sqlite")
 # column key, name on the page, question. The key is the module code of the runs; "R" groups RM, RP and RZ.
@@ -59,12 +70,34 @@ _labels: dict = {}  # (database, run, test, model) -> the marks not met; a finis
 # runs stopped on purpose and not to be analysed (docs/DEVLOG.md, 29 Nov 2026)
 SET_ASIDE = {"20261129-160304-bench-local-LALC2"}
 ACTIVE_S = 180  # a run that made no call for this long is shown as not running (rate-limit waits are under a minute)
-LABELS = {"running": "RUNNING", "waiting": "WAITING ITS TURN", "paused": "PAUSED, unfinished: to be resumed",
+LABELS = {"running": "RUNNING", "waiting": "WAITING ITS TURN", "paused": "STOPPED, unfinished",
           "finished": "FINISHED"}
 
 
 def column(module: str) -> str:
     return "R" if module in ("RM", "RP", "RZ") else module
+
+
+def working_now(conn: sqlite3.Connection, path: Path, now: dt.datetime) -> dict:
+    """{model: (run, test)} for each model working now, from its own latest call. A cloud model that a process holds
+    (its lock) is working; otherwise a call in the last 3 minutes in a run marked running (a run killed keeps that mark;
+    a run that ended or paused says so)."""
+    status = dict(conn.execute("SELECT run_id, status FROM runs"))
+    cloud = path.name == "arena.sqlite"
+    # a cloud model runs only in a process holding its lock, or in an older whole queue that takes no locks
+    older = cloud and live_controls.older_cloud_queue(path.parent.parent)
+    out = {}
+    for model, run_id, trial_id, created in conn.execute(
+            "SELECT model_id, run_id, trial_id, created_at FROM calls WHERE id IN "
+            "(SELECT MAX(id) FROM calls GROUP BY model_id)"):
+        age = (now - dt.datetime.fromisoformat(created)).total_seconds()
+        owned = cloud and live_controls.model_owner(path.parent.parent, model) is not None
+        recent = age < ACTIVE_S and status.get(run_id) == "running" and (older or not cloud)
+        if owned or recent:
+            module = next((m for m in ("LA", "LB", "LC1", "LC2", "RM", "RP", "RZ")
+                           if f"-{m}-" in trial_id or trial_id.startswith(f"gate-{m}-")), "")
+            out[model] = (run_id, column(module))
+    return out
 
 
 def read_db(path: Path, now: dt.datetime) -> list[dict]:
@@ -75,42 +108,36 @@ def read_db(path: Path, now: dt.datetime) -> list[dict]:
     try:
         out = []
         runs = conn.execute("SELECT run_id, preset, status FROM runs WHERE mock = 0 ORDER BY run_id").fetchall()
+        working = working_now(conn, path, now)
         for run_id, preset, run_status in runs:
             if run_id in SET_ASIDE or preset in HIDDEN_PRESETS:
                 continue
-            last = conn.execute("SELECT created_at, model_id, trial_id FROM calls WHERE run_id = ? "
-                                "ORDER BY id DESC LIMIT 1", (run_id,)).fetchone()
-            # a run that ended or paused says so in its status; a killed one keeps "running", hence the age of its calls
-            active = (run_status == "running" and bool(last)
-                      and (now - dt.datetime.fromisoformat(last[0])).total_seconds() < ACTIVE_S)
             cells: dict = {}
             for module, spec, status in conn.execute("SELECT module, spec_json, status FROM trials WHERE run_id = ?",
                                                      (run_id,)):
                 c = cells.setdefault((column(module), json.loads(spec)["model"]), {})
                 c[status] = c.get(status, 0) + 1
-            current = None
-            if active:
-                module = next((m for m in ("LA", "LB", "LC1", "LC2", "RM", "RP", "RZ")
-                               if f"-{m}-" in last[2] or last[2].startswith(f"gate-{m}-")), None)
-                current = (column(module or ""), last[1])
             for (module, model), c in cells.items():
                 total = sum(c.values())
                 done, excluded, failed = c.get("done", 0), c.get("excluded", 0), c.get("failed", 0)
                 left = total - done - excluded - failed
                 if left == 0:  # also when this run's last call is recent: a finished test is not running
                     state = "finished"
-                elif current == (module, model):
+                elif working.get(model) == (run_id, module):
                     state = "running"
-                elif active:
-                    state = "waiting"
                 else:
-                    state = "paused"
+                    state = "paused"  # the local queue's own turn order turns some into "waiting" in render()
                 # The local queue creates a run with every local model and runs one model at a time: until its turn,
                 # a local model's test is planned, not a run that stopped.
                 if path.name == "arena_local.sqlite" and left == total and state != "running":
                     continue
-                out.append({"run": run_id, "module": module, "model": model, "total": total, "excluded": excluded,
-                            "failed": failed, "left": left, "state": state, "preset": preset, "db": str(path)})
+                row = {"run": run_id, "module": module, "model": model, "total": total, "excluded": excluded,
+                       "failed": failed, "left": left, "state": state, "preset": preset, "db": str(path)}
+                if state == "running":
+                    names = ("RM", "RP", "RZ") if module == "R" else (module,)
+                    row["eta"] = live_controls.eta_text(live_controls.seconds_left(
+                        conn, run_id, names, model, total, left, done, excluded))
+                out.append(row)
         return out
     finally:
         conn.close()
@@ -149,33 +176,181 @@ def quality(r: dict) -> str:
     return f"<small class='q warn'>Quality: below {len(below)} mark{'s' if len(below) > 1 else ''}: {words}</small>"
 
 
-def run_box(r: dict) -> str:
+def button(token: str, action: str, group: str, label: str, tip: str, first: str = "", model: str = "",
+           step: str = "") -> str:
+    fields = {"token": token, "action": action, "group": group, "first": first, "model": model, "step": step}
+    inputs = "".join(f"<input type='hidden' name='{k}' value='{html.escape(v)}'>" for k, v in fields.items())
+    return (f"<form method='post' action='/control'>{inputs}<button class='{action}' title='{html.escape(tip)}'>"
+            f"{html.escape(label)}</button></form>")
+
+
+def cell_control(r: dict, group: str, queue: str, token: str, can_pause: bool = True) -> str:
+    """Local boxes. The local models share one graphics card, so one local queue runs them in turn."""
+    if r["module"] == "R" or r["state"] == "finished":
+        return ""
+    if r["state"] == "running":
+        if queue == "pausing":
+            return ("<small class='note'>pausing after this step…</small>" if can_pause else
+                    "<small class='note'>a pause was asked, but this step keeps running</small>")
+        if not can_pause:
+            return ""
+        return button(token, "pause", group, "Pause", "Pauses the local tests after the step in progress")
+    if r["state"] == "paused" and queue == "stopped":
+        return button(token, "resume", group, "Resume", "Resumes the local tests where the order left off")
+    return ""
+
+
+def cloud_control(model: str, module: str, state: str, root: Path, token: str) -> str:
+    """Cloud boxes: any test of any model can be started or resumed on its own, whatever the queue does."""
+    if module == "R" or state == "finished":
+        return ""
+    owner = live_controls.model_owner(root, model)
+    step = live_controls.CLOUD_STEPS[module]
+    together = " (P1 and P4 run together)" if step == "P1P4" else ""
+    if state == "running":
+        if owner == "single":
+            if live_controls.pause_file(root, "cloud", model).exists():
+                return ("<small class='note'>pausing after this step…</small>"
+                        + button(token, "resume_model", "cloud", "Cancel pause", "Lets it go on", model=model, step=step))
+            return button(token, "pause", "cloud", "Pause", f"Pauses {model} after the step in progress", model=model)
+        if owner == "queue":
+            if live_controls.pause_file(root, "cloud").exists():
+                return "<small class='note'>pausing after this step…</small>"
+            return button(token, "pause", "cloud", "Pause", "This model runs in the whole cloud queue: pauses the queue "
+                          "after the step in progress", model=model)
+        return ("<small class='note'>Run by an older cloud queue, which has no Pause: press Ctrl+C in its window to "
+                "stop it (everything done is saved).</small>")
+    if owner:
+        return f"<small class='note'>{html.escape(model)} is busy with another test now (one test at a time).</small>"
+    if live_controls.older_cloud_queue(root):
+        return ("<small class='note'>To start it now, first stop the older cloud queue (Ctrl+C in its window; "
+                "everything done is saved).</small>")
+    label = "Resume" if state == "paused" else "Start now"
+    return button(token, "resume_model", "cloud", label,
+                  f"Runs this test of {model} now, on its own{together}. Calls the free-API model.", model=model,
+                  step=step)
+
+
+def queue_bar(group: str, queue: str, unfinished: bool, cancellable: bool, token: str,
+              can_pause: bool = True) -> str:
+    """The local queue's controls."""
+    words = {"running": "RUNNING", "pausing": "PAUSING: waiting for the step in progress to end", "stopped": "STOPPED"}
+    control = ""
+    if queue == "running":
+        control = button(token, "pause", group, f"Pause {group} tests", "Stops before the next step; nothing is lost")
+    elif queue == "pausing" and cancellable:
+        control = button(token, "resume", group, "Cancel pause", "Lets the running queue go on")
+    elif queue == "stopped" and unfinished:
+        control = button(token, "resume", group, f"Resume {group} tests", "Uses your graphics card")
+    state = words[queue] if unfinished or queue != "stopped" else "nothing left to run"
+    if queue == "running" and not can_pause:
+        control = ("<span class='note'>No Pause button: this step started before pausing existed. To stop it now, press "
+                   "Ctrl+C in the window that started it (progress is saved).</span>")
+    return f"<div class='bar'><b>{group.capitalize()} queue: {state}</b>{control}</div>"
+
+
+def cloud_bar(root: Path, models: list[str], unfinished: bool, token: str) -> str:
+    """The cloud's controls: the whole queue, and the models run on their own."""
+    singles = [m for m in models if live_controls.model_owner(root, m) == "single"]
+    asked = live_controls.pause_file(root, "cloud").exists()
+    parts = []
+    if live_controls.older_cloud_queue(root):
+        state = ("whole queue RUNNING, started before models could be chosen: it has no Pause and blocks starting "
+                 "other models. To choose models freely, press Ctrl+C in its window (everything done is saved).")
+        if asked:
+            parts.append(button(token, "resume", "cloud", "Cancel pause request",
+                                "Clears the pause request this queue ignores"))
+    elif live_controls.lock_held(root, "cloud"):
+        state = "whole queue PAUSING after its step" if asked else "whole queue RUNNING"
+        parts.append(button(token, "resume", "cloud", "Cancel pause", "Lets the queue go on") if asked else
+                     button(token, "pause", "cloud", "Pause all cloud tests",
+                            "The queue and every model run on its own stop before their next step"))
+    else:
+        state = "whole queue STOPPED" if unfinished else "nothing left to run"
+        if singles:
+            parts.append(button(token, "pause", "cloud", "Pause all cloud tests",
+                                "Every model run on its own stops before its next step"))
+        if unfinished:
+            parts.append(button(token, "resume", "cloud", "Run the whole queue",
+                                "All unfinished cloud tests: the providers side by side, one model at a time within "
+                                "each; skips models already running. Calls the free-API models"))
+    if singles:
+        state += f" · running on their own: {', '.join(singles)}"
+    return f"<div class='bar'><b>Cloud: {html.escape(state)}</b>{''.join(parts)}</div>"
+
+
+def stopped_as(root: Path, model: str, module: str, processed: int) -> tuple[str, str]:
+    """(style, label) of a box that is not running: why it is not decides what it is called."""
+    path = root / "data" / "stops" / f"{model}__{module}.json"
+    if path.exists():
+        if json.loads(path.read_text(encoding="utf-8"))["why"] == "Paused by you":
+            return "held", "PAUSED by you"
+    elif not processed:
+        return "planned", "NOT STARTED"
+    return "paused", LABELS["paused"]
+
+
+def run_box(r: dict, control: str = "") -> str:
     extra = []
     if r["excluded"]:
         extra.append(f"{r['excluded']} excluded")
     if r["failed"]:
         extra.append(f"{r['failed']} failed")
     processed = r["total"] - r["left"]
-    return (f"<div class='step {r['state']}' title='{html.escape(r['run'])}'><b>{processed}/{r['total']}</b>"
+    eta = f" <span class='eta'>· {html.escape(r['eta'])}</span>" if r.get("eta") else ""
+    style, label = r.get("look") or (r["state"], LABELS[r["state"]])
+    return (f"<div class='step {style}' title='{html.escape(r['run'])}'><b>{processed}/{r['total']}</b>{eta}"
             f"<progress max='{r['total']}' value='{processed}'></progress>"
-            f"<small>{LABELS[r['state']]}{' · ' + ', '.join(extra) if extra else ''}</small>{quality(r)}</div>")
+            f"<small>{label}{' · ' + ', '.join(extra) if extra else ''}</small>{quality(r)}{control}</div>")
 
 
-def planned_box(group: str, module: str) -> str:
+def stop_reason(root: Path, model: str, module: str, processed: int) -> str:
+    """Why a stopped test is stopped, as its last turn recorded it."""
+    path = root / "data" / "stops" / f"{model}__{module}.json"
+    if not path.exists():
+        why = ("Not started yet: no run has reached it" if not processed else
+               "Reason not saved (it stopped before reasons were recorded)")
+        return f"<small class='why'>Why: {why}</small>"
+    said = json.loads(path.read_text(encoding="utf-8"))
+    why = said["why"]
+    if why == "started":
+        why = "Interrupted: the process was closed or killed before it could say why (window, app or page closed)"
+    when = said.get("at", "")[5:16].replace("T", " ")
+    return (f"<small class='why' title='{html.escape(said.get('detail', ''), quote=True)}'>Why: {html.escape(why)}"
+            f"{f' · {when}' if when else ''}</small>")
+
+
+def planned_box(group: str, module: str, control: str = "") -> str:
     return (f"<div class='step planned'><b>0/{SIZE[module]}</b><small><br>PLANNED · {AFTER[(group, module)]}"
-            "</small></div>")
+            f"</small>{control}</div>")
 
 
-def render(root: Path) -> str:
+def render(root: Path, token: str = "", message: str = "") -> str:
     now = dt.datetime.now(dt.timezone.utc)
     rows = [r for db in DATABASES for r in read_db(root / db, now)]
     esc = html.escape
     running = [r for r in rows if r["state"] == "running"]
     now_html = "".join(
         f"<li><b>{esc(r['model'])}</b>: {NAMES.get(r['module'], r['module'])}, "
-        f"{r['total'] - r['left']}/{r['total']}</li>" for r in running) or "<li>No call in the last 3 minutes.</li>"
+        f"{r['total'] - r['left']}/{r['total']} <span class='eta'>· {esc(r.get('eta', ''))}</span></li>"
+        for r in running) or "<li>No call in the last 3 minutes.</li>"
     tables = []
     for group, title, models in model_lists(root):
+        queue = live_controls.queue_state(root, group, now)
+        finished = {(r["model"], r["module"]) for r in rows if r["state"] == "finished"}
+        unfinished = any((model, module) not in finished for model in models for module, *_ in TESTS if module != "R")
+        can_pause = live_controls.pausable(root, group)
+        if group == "cloud":
+            bar = cloud_bar(root, models, unfinished, token)
+        else:
+            bar = queue_bar(group, queue, unfinished, live_controls.lock_held(root, group), token, can_pause)
+            if queue != "stopped":  # the local queue runs the models in turn: the others wait for theirs
+                for r in rows:
+                    if r["model"] in models and r["state"] == "paused":
+                        r["state"] = "waiting"
+        for r in rows:
+            if r["model"] in models and r["state"] == "paused":  # what it is called; the buttons are unchanged
+                r["look"] = stopped_as(root, r["model"], r["module"], r["total"] - r["left"])
         body = []
         for model in models:
             mine = [r for r in rows if r["model"] == model]
@@ -184,11 +359,22 @@ def render(root: Path) -> str:
             who = "running" if busy else "waiting" if queued else "idle"
             tds = [f"<th>{esc(model)}<br><span class='tag {who}-tag'>{who.upper()}</span></th>"]
             for module, *_ in TESTS:
-                parts = [run_box(r) for r in mine if r["module"] == module] or [planned_box(group, module)]
+                if group == "cloud":
+                    parts = [run_box(r, (stop_reason(root, model, module, r["total"] - r["left"])
+                                         if r["state"] == "paused" else "")
+                                     + cloud_control(model, module, r["state"], root, token))
+                             for r in mine if r["module"] == module]
+                    parts = parts or [planned_box(group, module, cloud_control(model, module, "planned", root, token))]
+                else:
+                    parts = [run_box(r, (stop_reason(root, model, module, r["total"] - r["left"])
+                                         if r["state"] == "paused" else "")
+                                     + cell_control(r, group, queue, token, can_pause))
+                             for r in mine if r["module"] == module] or [planned_box(group, module)]
                 tds.append(f"<td>{''.join(parts)}</td>")
             body.append(f"<tr>{''.join(tds)}</tr>")
         head = "".join(f"<th>{name}<br><small>{question}</small></th>" for _, name, question in TESTS)
-        tables.append(f"<h2>{title}</h2><table><tr><th>Model</th>{head}</tr>{''.join(body)}</table>")
+        tables.append(f"<h2>{title}</h2>{bar}<table><tr><th>Model</th>{head}</tr>{''.join(body)}</table>")
+    banner = f"<p class='banner'>{esc(message)}</p>" if message else ""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="5">
 <title>Study overview</title><style>
 body{{font:13px system-ui,sans-serif;margin:16px;background:#111;color:#eee}} h1{{margin:0 0 4px}}
@@ -196,32 +382,86 @@ table{{border-collapse:collapse;width:100%;table-layout:fixed}}
 th,td{{border:1px solid #333;padding:5px;vertical-align:top;text-align:left;overflow-wrap:anywhere}}
 .step{{margin-bottom:5px;padding:3px 5px;border-left:4px solid #666}} .step progress{{width:100%;display:block}}
 .running{{border-color:#3c6;background:#143222}} .waiting{{border-color:#da3;background:#33290f}}
-.paused{{border-color:#e65;background:#361a17}} .finished{{border-color:#59d}}
+.paused{{border-color:#e65;background:#361a17}} .held{{border-color:#da3;background:#33290f}} .finished{{border-color:#59d}}
 .planned{{border-left-style:dashed;border-color:#99a;background:#1c1c24}}
 .tag{{font-size:11px;padding:1px 5px;border-radius:3px;border:1px solid #555}}
 .running-tag{{border-color:#3c6;color:#7e9}} .waiting-tag{{border-color:#da3;color:#ec6}} .idle-tag{{color:#999}}
+form{{display:inline-block;margin:3px 0 0}}
+button{{font:12px system-ui;padding:2px 10px;border-radius:4px;cursor:pointer;border:1px solid #777;background:#222;color:#eee}}
+button.pause{{border-color:#da3}} button.resume{{border-color:#3c6}}
+.bar{{margin:0 0 6px;display:flex;gap:10px;align-items:center}} .bar form{{margin:0}}
+.why{{display:block;color:#f99;margin-top:2px}} .eta{{color:#9cf}} .note{{display:block}} .banner{{border:1px solid #9cf;padding:6px 10px;background:#12202e}}
 small{{color:#aaa}} .q{{display:block;margin-top:2px}} small.ok{{color:#7e9}} small.warn{{color:#ec6}}</style></head><body>
 <h1>Study overview</h1><p>Progress and quality labels, no test results. Updated {dt.datetime.now():%H:%M:%S}, every 5 s.
 Each model takes each test once. "x/y" = trials processed (done, excluded or failed) of those planned; solo checks
 are part of a test and are not counted. All results are exploratory; no confirmation test is planned yet.<br>
 A "quality" line says which pass marks of the former screen a finished P2 or P3 test meets. It removes no model and must
-not be used to choose which models are combined. P1, P4 and the extra studies have no label.</p>
-<h3>Working now</h3><ul>{now_html}</ul>{''.join(tables)}</body></html>"""
+not be used to choose which models are combined. P1, P4 and the extra studies have no label.<br>
+<b>Cloud:</b> any test of any model can be started or resumed with its own button, now, beside the rest; a model
+runs one test at a time. <b>Local:</b> one queue, model after model (one graphics card). <b>Pause</b> stops before the
+next step; a solo check or a P4 colony in progress finishes first. Cloud buttons call the free-API models. "Time left" is an estimate for that one test,
+from the speed of its latest trials; it knows nothing of daily limits.</p>
+{banner}<h3>Working now</h3><ul>{now_html}</ul>{''.join(tables)}</body></html>"""
 
 
-def make_server(root: Path, port: int) -> ThreadingHTTPServer:
+def make_server(root: Path, port: int, start=live_controls.start_detached) -> ThreadingHTTPServer:
+    token = secrets.token_urlsafe(24)
+    last = {"text": "", "at": 0.0}  # the answer to the latest button press, shown for a minute
+    one_at_a_time = threading.Lock()
+
     class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):  # noqa: N802
-            try:
-                code, body = 200, render(root).encode()
-            except Exception as e:  # noqa: BLE001 - a busy database must not end the monitor; the page reloads
-                code, body = 503, f"<meta http-equiv=refresh content=5>Retrying: {html.escape(repr(e))}".encode()
+        def own_names(self) -> set[str]:
+            here = self.server.server_address[1]
+            return {f"localhost:{here}", f"127.0.0.1:{here}"}
+
+        def reply(self, code: int, body: bytes, extra: dict | None = None) -> None:
             self.send_response(code)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Frame-Options", "DENY")  # no other page may show these buttons inside its own
+            for key, value in (extra or {}).items():
+                self.send_header(key, value)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+        def do_GET(self):  # noqa: N802
+            if self.headers.get("Host") not in self.own_names():  # a foreign name pointed at this computer
+                return self.reply(403, b"Open this page as http://localhost")
+            try:
+                message = last["text"] if time.monotonic() - last["at"] < 60 else ""
+                code, body = 200, render(root, token, message).encode()
+            except Exception as e:  # noqa: BLE001 - a busy database must not end the monitor; the page reloads
+                code, body = 503, f"<meta http-equiv=refresh content=5>Retrying: {html.escape(repr(e))}".encode()
+            self.reply(code, body)
+
+        def do_POST(self):  # noqa: N802
+            origin = self.headers.get("Origin")
+            length = int(self.headers.get("Content-Length") or 0)
+            form = {k: v[0] for k, v in parse_qs(self.rfile.read(min(length, 4096)).decode()).items()}
+            if (self.headers.get("Host") not in self.own_names()
+                    or (origin and origin.removeprefix("http://") not in self.own_names())
+                    or not secrets.compare_digest(form.get("token", "").encode(), token.encode())):
+                return self.reply(403, b"Refused. Reload the overview page and press the button there.")
+            action, group, first = form.get("action"), form.get("group"), form.get("first") or None
+            model, step = form.get("model") or None, form.get("step") or None
+            if (self.path != "/control" or action not in ("pause", "resume", "resume_model")
+                    or group not in live_controls.GROUPS or (first and first not in CLOUD)
+                    or (model and (model not in CLOUD or group != "cloud"))
+                    or (action == "resume_model" and (not model or step not in set(live_controls.CLOUD_STEPS.values())))):
+                return self.reply(400, b"Unknown request")
+            with one_at_a_time:
+                try:
+                    if action == "pause":
+                        text = live_controls.pause(root, group, model, CLOUD if group == "cloud" else ())
+                    elif action == "resume_model":
+                        text = live_controls.resume_model(root, model, step, start=start)
+                    else:
+                        text = live_controls.resume(root, group, first, dt.datetime.now(dt.timezone.utc), start=start)
+                except Exception as e:  # noqa: BLE001 - say it on the page
+                    text = f"That did not work: {e!r}"
+            last.update(text=text, at=time.monotonic())
+            self.reply(303, b"", {"Location": "/"})
 
         def log_message(self, *args):
             pass
@@ -234,7 +474,7 @@ def main() -> None:
     ap.add_argument("--root", default=str(Path(__file__).parent), help="checkout whose data/ and results/ to watch")
     ap.add_argument("--port", type=int, default=8767)
     args = ap.parse_args()
-    server = make_server(Path(args.root), args.port)
+    server = make_server(Path(args.root).resolve(), args.port)
     print(f"Study overview: http://localhost:{args.port}  (Ctrl+C to stop)")
     try:
         server.serve_forever()

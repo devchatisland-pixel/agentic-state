@@ -1,0 +1,258 @@
+"""The overview page's buttons and time estimates. Nothing here starts a real queue or calls a model."""
+import datetime as dt
+import http.client
+import importlib.util
+import re
+import shutil
+import threading
+from pathlib import Path
+from urllib.parse import urlencode
+
+import pytest
+
+import live_controls
+import live_overview
+from arena.storage import Storage
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def script(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def iso(seconds_ago=0):
+    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=seconds_ago)).isoformat(timespec="seconds")
+
+
+def checkout(tmp_path, running_status="running", call_age=5):
+    """A cloud database: gpt-oss-20b's P2 at 6 of 10 trials (10 s each), gemini-flash-lite's P2 stopped at 2 of 5."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    shutil.copy(ROOT / "config.yaml", tmp_path / "config.yaml")
+    store = Storage(tmp_path / "data" / "arena.sqlite", tmp_path / "data" / "jsonl")
+    for run, status, model, done, total in (("r1", running_status, "gpt-oss-20b", 6, 10),
+                                            ("r2", "paused", "gemini-flash-lite", 2, 5)):
+        store.conn.execute("INSERT INTO runs(run_id, preset, modules, mock, status) VALUES(?,?,?,0,?)",
+                           (run, "bench-cloud-p2", "LB", status))
+        for i in range(total):
+            store.conn.execute(
+                "INSERT INTO trials(trial_id, run_id, module, idx, spec_json, status, started_at, finished_at) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                (f"{run}-LB-{i:03d}", run, "LB", i, '{"model": "%s"}' % model, "done" if i < done else "pending",
+                 iso(100 - 10 * i) if i < done else None, iso(90 - 10 * i) if i < done else None))
+        age = call_age if run == "r1" else 4000
+        store.conn.execute("INSERT INTO calls(run_id, trial_id, step_key, attempt, model_id, created_at) "
+                           "VALUES(?,?,?,1,?,?)", (run, f"{run}-LB-006", "decision", model, iso(age)))
+    store.close()
+    return tmp_path
+
+
+def test_a_paused_run_starts_no_new_step(tmp_path):
+    lq, cq = script("local_queue"), script("cloud_queue")
+    shutil.copy(ROOT / "config.yaml", tmp_path / "config.yaml")
+    queue = lq.Queue(tmp_path, mock=True)
+    lq.pause_file(tmp_path, "local").parent.mkdir(parents=True)
+    lq.pause_file(tmp_path, "local").touch()
+    with pytest.raises(lq.Paused):
+        queue.turn("p2", queue.models[0], ["LB"], ["--module", "LB"], "P2")
+    assert not queue.state                                     # no run was created
+    called = []
+    cq.pause_file(tmp_path, "gemini-flash-lite").touch()       # a model run on its own obeys its own pause file
+    assert cq.one_model(tmp_path, tmp_path / "none.sqlite", "gemini-flash-lite", False, turn=lambda *a: called.append(a),
+                        pause=cq.pause_file(tmp_path, "gemini-flash-lite")) == cq.PAUSED
+    assert not called
+    assert cq.pause_file(tmp_path) == live_controls.pause_file(tmp_path, "cloud")
+    assert cq.pause_file(tmp_path, "x") == live_controls.pause_file(tmp_path, "cloud", "x")
+    assert lq.pause_file(tmp_path, "local") == live_controls.pause_file(tmp_path, "local")
+
+
+def test_the_whole_queue_skips_a_model_run_on_its_own(tmp_path):
+    cq = script("cloud_queue")
+    shutil.copy(ROOT / "config.yaml", tmp_path / "config.yaml")
+    (tmp_path / "data").mkdir()
+    single = cq.claim(tmp_path, "gpt-oss-120b", "single")
+    assert cq.claim(tmp_path, "gpt-oss-120b", "queue") is None            # never two processes on one model
+    ran = []
+    stops = cq.run_pass(tmp_path, tmp_path / "none.sqlite", False, list(cq.MODELS),
+                        turn=lambda root, model, mods, argv: (ran.append(model), cq.EXIT_QUOTA)[1])
+    assert "gpt-oss-120b" not in ran and "skipped" in stops["gpt-oss-120b"]
+    assert sorted(ran) == sorted(m for m in cq.MODELS if m != "gpt-oss-120b")
+    assert live_controls.model_owner(tmp_path, "gpt-oss-120b") == "single"
+    assert live_controls.model_owner(tmp_path, "gpt-oss-20b") is None     # released after its turn
+    cq.release(tmp_path, "gpt-oss-120b", single)
+    assert live_controls.model_owner(tmp_path, "gpt-oss-120b") is None
+
+
+def test_the_whole_queue_runs_the_providers_side_by_side(tmp_path):
+    import time
+    cq = script("cloud_queue")
+    shutil.copy(ROOT / "config.yaml", tmp_path / "config.yaml")
+    (tmp_path / "data").mkdir()
+    groups = cq.by_provider(tmp_path, list(cq.MODELS))
+    assert groups == {"groq": ["gpt-oss-20b", "gpt-oss-120b", "qwen3.8-27b"], "google": ["gemini-flash-lite"]}
+    spans = {}
+
+    def slow(root, model, mods, argv):
+        start = time.monotonic()
+        time.sleep(0.3)
+        spans[model] = (start, time.monotonic())
+        return cq.EXIT_QUOTA
+
+    import sqlite3                                       # P2 already started for every model: nothing to create
+    db = tmp_path / "data" / "arena.sqlite"
+    conn = sqlite3.connect(db)
+    conn.executescript("CREATE TABLE runs(run_id TEXT, preset TEXT, mock INTEGER);"
+                       "CREATE TABLE trials(run_id TEXT, module TEXT, spec_json TEXT, status TEXT);"
+                       "INSERT INTO runs VALUES('p2', 'bench-cloud-p2', 0);")
+    conn.executemany("INSERT INTO trials VALUES('p2', 'LB', ?, 'pending')", [('{"model": "%s"}' % m,) for m in cq.MODELS])
+    conn.commit()
+    conn.close()
+    cq.run_pass(tmp_path, db, False, list(cq.MODELS), turn=slow)
+    gemini, first_groq = spans["gemini-flash-lite"], spans["gpt-oss-20b"]
+    assert gemini[0] < first_groq[1] and first_groq[0] < gemini[1]          # Google and Groq at the same time
+    groq = sorted(spans[m] for m in groups["groq"])
+    assert all(a[1] <= b[0] for a, b in zip(groq, groq[1:]))                 # one Groq model after another
+
+
+def test_any_model_can_be_started_unless_something_already_runs_it(tmp_path):
+    cq = script("cloud_queue")
+    root = checkout(tmp_path)
+    started = []
+    start = lambda argv, r, name: (started.append(argv), (True, "log"))[1]  # noqa: E731
+    assert "has started on its own (P3)" in live_controls.resume_model(root, "gemini-flash-lite", "P3", start=start)
+    assert started[0][-4:] == ["--only", "gemini-flash-lite", "--step", "P3"]
+    held = cq.claim(root, "gemini-flash-lite", "single")
+    assert "already running" in live_controls.resume_model(root, "gemini-flash-lite", "P2", start=start)
+    assert "Pause asked for gemini-flash-lite" in live_controls.pause(root, "cloud", "gemini-flash-lite")
+    assert live_controls.pause_file(root, "cloud", "gemini-flash-lite").exists()
+    assert "cancelled" in live_controls.resume_model(root, "gemini-flash-lite", "P2", start=start)
+    assert not live_controls.pause_file(root, "cloud", "gemini-flash-lite").exists() and len(started) == 1
+    live_controls.pause(root, "cloud", models=cq.MODELS)                    # all: the queue and the single runs
+    assert live_controls.pause_file(root, "cloud").exists()
+    assert live_controls.pause_file(root, "cloud", "gemini-flash-lite").exists()
+    cq.release(root, "gemini-flash-lite", held)
+    # an older whole queue (no model locks, no marker) may reach any model: nothing starts beside it
+    older = cq.only_one_copy(root / "data" / "cloud_queue.lock")
+    assert live_controls.older_cloud_queue(root)
+    assert "older cloud queue" in live_controls.resume_model(root, "qwen3.8-27b", "P3", start=start)
+    assert cq.older_queue_running(root) and len(started) == 1
+    (root / "data" / "cloud_queue.pausable").write_text("x")                 # a newer queue: models can be chosen
+    assert not live_controls.older_cloud_queue(root) and not cq.older_queue_running(root)
+    older.close()
+    assert "did not start: NOT STARTED" in live_controls.resume_model(
+        root, "qwen3.8-27b", "P3", start=lambda *a: (False, "NOT STARTED: no keys"))
+
+
+def test_a_run_that_fails_at_once_reports_why(tmp_path):
+    import sys
+    ok, said = live_controls.start_detached([sys.executable, "-c", "raise SystemExit('NOT STARTED: because')"],
+                                            tmp_path, "local_queue", wait_s=30)
+    assert not ok and said == "NOT STARTED: because"
+
+
+def test_time_left_counts_measured_trials_only(tmp_path):
+    import sqlite3
+    conn = sqlite3.connect(checkout(tmp_path) / "data" / "arena.sqlite")
+    args = ("r1", ("LB",), "gpt-oss-20b", 10, 4)
+    assert live_controls.seconds_left(conn, *args, done=6, excluded=0) == pytest.approx(40, abs=1)
+    assert live_controls.seconds_left(conn, *args, done=6, excluded=6) == pytest.approx(20, abs=1)
+    assert live_controls.seconds_left(conn, "r2", ("LB",), "gemini-flash-lite", 120, 100, 2, 0) is None
+    conn.close()
+    assert live_controls.eta_text(None) == "time left: measuring…"
+    assert live_controls.eta_text(40) == "under 1 min left" and live_controls.eta_text(600) == "about 10 min left"
+    assert live_controls.eta_text(3 * 3600 + 300) == "about 3 h 05 min left"
+
+
+def test_every_stopped_cloud_test_has_its_own_button(tmp_path):
+    cq = script("cloud_queue")
+    root = checkout(tmp_path)
+    held = cq.claim(root, "gpt-oss-20b", "single")
+    page = live_overview.render(root, "tok")
+    assert re.search(r"<b>6/10</b> <span class='eta'>· under 1 min left", page)
+    assert "WAITING ITS TURN" not in page.split("Local models")[0]          # cloud tests are never "waiting"
+    gemini = page.split("gemini-flash-lite<br>")[1].split("</tr>")[0]
+    assert "STOPPED, unfinished" in gemini and ">Resume</button>" in gemini and "value='P2'" in gemini
+    assert gemini.count(">Start now</button>") == 3                        # P1, P3 and P4 not started yet
+    first = page.split("gpt-oss-20b<br>")[1].split("</tr>")[0]
+    assert ">Pause</button>" in first and "busy with another test" in first  # its other tests wait for it
+    assert "running on their own: gpt-oss-20b" in page and "Run the whole queue" in page
+    cq.release(root, "gpt-oss-20b", held)
+    older = cq.only_one_copy(root / "data" / "cloud_queue.lock")             # an older whole queue: no free choice
+    blocked = live_overview.render(root, "tok")
+    assert ">Resume</button>" not in blocked and ">Start now</button>" not in blocked and "Ctrl+C" in blocked
+    older.close()
+
+
+def test_a_stopped_box_says_why(tmp_path):
+    lq = script("local_queue")
+    errors = {name: type(name, (Exception,), {}) for name in
+              ("QuotaExhausted", "ProviderUnavailable", "LLMError", "PromptMismatch")}
+    for name, said, expected in (
+            ("QuotaExhausted", "google/g: daily budget of 200 requests used", "own cap of 200"),
+            ("QuotaExhausted", "groq/m: daily quota reached (tokens per day (TPD): Limit 200000", "daily token limit"),
+            ("ProviderUnavailable", "gave up after 6 retries (HTTP 503: overloaded", "HTTP 503"),
+            ("ProviderUnavailable", "gave up after 6 retries (HTTP 429", "Rate limit"),
+            ("LLMError", "GROQ_API_KEY is not set in .env", "API key missing"),
+            ("LLMError", "groq/m HTTP 401: Invalid API Key", "API key refused"),
+            ("LLMError", "groq/m HTTP 400: bad", "Provider or configuration error")):
+        assert expected in lq.classify(errors[name](said)), said
+    assert "Program error (ValueError)" == lq.classify(ValueError("x"))
+    root = checkout(tmp_path, "paused", 4000)
+    assert "Reason not saved" in live_overview.render(root, "tok")
+    lq.note_stop(root, "gemini-flash-lite", ["LB"], "API key missing from .env", "gsk_SECRET123 key=abc org_9x")
+    page = live_overview.render(root, "tok")
+    assert "Why: API key missing from .env" in page
+    assert "SECRET123" not in page and "org_9x" not in page and "key=abc" not in page
+    lq.note_stop(root, "gemini-flash-lite", ["LB"], lq.STARTED)
+    assert "Interrupted: the process was closed or killed" in live_overview.render(root, "tok")
+    lq.note_stop(root, "gemini-flash-lite", ["LB"], "Paused by you")
+    held = live_overview.render(root, "tok")
+    assert "PAUSED by you" in held and "STOPPED, unfinished" not in held.split("Local models")[0].split(
+        "gemini-flash-lite<br>")[1].split("</tr>")[0]
+    lq.note_stop(root, "gemini-flash-lite", ["LB"], None)
+    assert not lq.stop_file(root, "gemini-flash-lite", "LB").exists()
+
+
+def test_only_the_page_itself_can_press_its_buttons(tmp_path):
+    started = []
+    server = live_overview.make_server(checkout(tmp_path, "paused", 4000), 0,
+                                       start=lambda argv, r, name: (started.append(argv), (True, "log"))[1])
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+
+    def ask(method, path="/", form=None, host=None, origin=None):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        headers = {"Host": host or f"localhost:{port}"}
+        if origin:
+            headers["Origin"] = origin
+        if form is not None:
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        conn.request(method, path, urlencode(form) if form is not None else None, headers)
+        reply = conn.getresponse()
+        return reply.status, reply.read().decode()
+
+    try:
+        code, page = ask("GET")
+        token = re.search(r"name='token' value='([^']+)'", page).group(1)
+        assert code == 200
+        assert ask("GET", host="evil.example:80")[0] == 403                    # the token cannot be read that way
+        good = {"token": token, "action": "resume_model", "group": "cloud", "model": "gemini-flash-lite",
+                "step": "P2"}
+        assert ask("POST", "/control", dict(good, token="guess"))[0] == 403
+        assert ask("POST", "/control", good, host="evil.example:80")[0] == 403
+        assert ask("POST", "/control", good, origin="http://evil.example")[0] == 403
+        assert ask("POST", "/control", dict(good, model="rm -rf"))[0] == 400
+        assert ask("POST", "/control", dict(good, step="P9"))[0] == 400
+        assert ask("POST", "/control", dict(good, group="local"))[0] == 400
+        assert not started
+        assert ask("POST", "/control", good, origin=f"http://localhost:{port}")[0] == 303
+        assert started[0][-4:] == ["--only", "gemini-flash-lite", "--step", "P2"]
+        assert "has started on its own" in ask("GET")[1]
+        assert ask("POST", "/control", {"token": token, "action": "pause", "group": "cloud"})[0] == 303
+        assert live_controls.pause_file(tmp_path, "cloud").exists()
+    finally:
+        server.shutdown()
+        server.server_close()
