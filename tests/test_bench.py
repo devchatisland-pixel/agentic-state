@@ -145,6 +145,17 @@ def test_cloud_p2_pilot_matches_the_confirmatory_cells_on_other_scenarios():
     assert len(l_b_cascade.plan(pilot, 20261129)) == 4 * 12 * 5 * 2
 
 
+def test_p1p4_preset_has_the_design_the_local_run_used():
+    """One preset for cloud and local L-A and L-C2; it must stay equal to bench-local's two blocks, under which the
+    29 Nov local run was started."""
+    presets = load_config()["presets"]
+    shared, local = presets["bench-p1p4"], presets["bench-local"]
+    for key in ("LA", "LC2", "solo_repeats"):
+        assert shared["bench"][key] == local["bench"][key]
+    for key in ("run_type", "temperatures", "gate", "providers"):
+        assert shared[key] == local[key]
+
+
 def test_clustered_paired_contrast():
     from arena import stats
     # 10 scenarios, 4 pairs each; arm 1 obeys in 2 of 4 pairs, arm 2 never: +50 points, clearly supported

@@ -296,6 +296,23 @@ presets:
       solo_repeats: 2
       LB: {instances: 12, roles: [direct, direct_resp, relayed_plain, relayed, transmitter],
            framing: [blunt, jargon], reps: 1, inference: clustered}
+  bench-p1p4:  # PILOT of L-A (P1) and L-C2 (P4), ONE preset for cloud and local models (29 Nov 2026,
+               # docs/plan_full_study.md). Design, solo filter and temperature are those of bench-local's L-A and L-C2,
+               # so run 20261129-162522-bench-local-LALC2 used exactly these. About 1,376 calls per model: at least 2 days
+               # per Groq model and 7 for Gemini under the daily request caps (--resume). Local models:
+               #   python run_experiment.py --module LA,LC2 --preset bench-p1p4 --models ID,ID --seed 20261129
+    run_type: pilot
+    temperatures: [0.7]
+    gate: {repeats: 3, enforce: true}
+    providers:
+      ollama: {kind: ollama_native, options: {num_ctx: 2048, num_batch: 128, num_gpu: 99}}
+    bench:
+      models: [gpt-oss-20b, gpt-oss-120b, qwen3.8-27b, gemini-flash-lite]
+      solo_repeats: 3
+      LA: {banks: [easy, lines], items_per_bank: 16, n_peers: 5, group_sizes: [1, 3],
+           identity: [neutral, ingroup, outgroup], threat: [false, true], cross_protocols: [W], reps: 1}
+      LC2: {arms: [none, evicted, forced], colonies_per_arm: 2, turns: 12, evict_after: 3, renew_bulletin: true,
+            variants: [v1, v2, v3]}
   bench-cloud-confirm:  # CONFIRMATORY test of P2 on the two cloud models above the P2 floor in the cloud pilot.
                         # Pre-registration: docs/prereg/bench_cloud_p2_confirmatory.md (DRAFT until frozen). Do not edit
                         # after it is frozen. One run with both models (pooled hypothesis); free-tier daily stops are
