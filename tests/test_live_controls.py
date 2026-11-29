@@ -191,7 +191,7 @@ def test_a_stopped_box_says_why(tmp_path):
     errors = {name: type(name, (Exception,), {}) for name in
               ("QuotaExhausted", "ProviderUnavailable", "LLMError", "PromptMismatch")}
     for name, said, expected in (
-            ("QuotaExhausted", "google/g: daily budget of 200 requests used", "own cap of 200"),
+            ("QuotaExhausted", "google/g: daily quota reached (GenerateRequestsPerDay", "provider's daily limit"),
             ("QuotaExhausted", "groq/m: daily quota reached (tokens per day (TPD): Limit 200000", "daily token limit"),
             ("ProviderUnavailable", "gave up after 6 retries (HTTP 503: overloaded", "HTTP 503"),
             ("ProviderUnavailable", "gave up after 6 retries (HTTP 429", "Rate limit"),

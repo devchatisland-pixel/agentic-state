@@ -5,7 +5,8 @@ Studio (Gemini native API).
 
 Quota safety:
 - per-provider (or per-model) sliding windows for requests/minute and tokens/minute;
-- a requests/day budget persisted in SQLite (survives restarts);
+- NO daily limit of its own: no daily count is saved or checked (removed on 29 Nov 2026). The provider alone says
+  when a daily quota is used up;
 - exponential backoff with jitter on 429 / 5xx / network errors, honouring Retry-After;
 - a daily-quota 429 raises QuotaExhausted so the run stops cleanly and can resume tomorrow.
 
@@ -24,7 +25,7 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass
-from typing import Any, Callable, Protocol
+from typing import Any, Callable
 
 import httpx
 
@@ -59,11 +60,6 @@ class ChatResult:
     latency_s: float
     finish_reason: str | None
     mock: bool = False
-
-
-class UsageStore(Protocol):
-    def requests_today(self, provider: str, model_id: str | None = None) -> int: ...
-    def add_usage(self, provider: str, model_id: str, tokens: int) -> None: ...
 
 
 def estimate_tokens(messages: list[dict]) -> int:
@@ -255,10 +251,9 @@ class GeminiAdapter:
 
 
 class LLMClient:
-    def __init__(self, cfg: dict, usage: UsageStore | None = None, mock: bool = False,
+    def __init__(self, cfg: dict, mock: bool = False,
                  sleep: Callable[[float], None] = time.sleep, timeout: float = 180.0, mock_delay: float = 0.0):
         self.cfg = cfg
-        self.usage = usage
         self.mock = mock
         self.mock_delay = mock_delay
         self.sleep = sleep
@@ -287,33 +282,6 @@ class LLMClient:
             self.limiters[key] = RateLimiter(key, p["rpm"], p["tpm"], sleep=self.sleep)
         return self.limiters[key]
 
-    def ask_provider(self, model_id: str, key: str | None, scope_model: str | None) -> str:
-        """At the project's own daily cap, send the provider ONE small real request and say what it answers. The cap
-        stays: the run stops whatever the answer. An accepted request does not say how many are left.
-
-        Starts with PROVIDER REFUSES, PROVIDER ACCEPTS or PROVIDER UNCHECKED (the queue reads these words)."""
-        m = self.model(model_id)
-        pname = m["provider"]
-        p = self.cfg["providers"][pname]
-        if self.http is None or p["kind"] == "ollama_native":
-            return "PROVIDER UNCHECKED: not asked"
-        adapter = (GeminiAdapter if p["kind"] == "gemini" else OpenAICompatAdapter)(p["base_url"], key)
-        messages = [{"role": "user", "content": "Reply with the word OK."}]
-        url, headers, payload = adapter.request(m["model"], messages, 0.0, None, 16, False, m.get("params", {}),
-                                                json_schema=None)
-        self._limiter(pname, model_id).acquire(40)
-        try:
-            resp = self.http.post(url, headers=headers, json=payload, timeout=p.get("timeout_s", self.timeout))
-        except (httpx.TimeoutException, httpx.TransportError) as e:
-            return f"PROVIDER UNCHECKED: no answer ({type(e).__name__})"
-        self.usage.add_usage(pname, scope_model or model_id, 0)
-        if resp.status_code == 200:
-            return "PROVIDER ACCEPTS: it answered a test request"
-        said = " ".join(resp.text[:600].split())[:200]
-        if resp.status_code == 429 and DAILY_RE.search(resp.text[:1000]):
-            return f"PROVIDER REFUSES: its daily limit is reached (HTTP 429: {said})"
-        return f"PROVIDER UNCHECKED: HTTP {resp.status_code}: {said}"
-
     def chat(self, model_id: str, messages: list[dict], *, temperature: float, seed: int | None = None,
              max_tokens: int | None = None, json_mode: bool = True, meta: dict | None = None,
              json_schema: dict | None = None) -> ChatResult:
@@ -334,12 +302,6 @@ class LLMClient:
             key = os.environ.get(p["api_key_env"])
             if not key:
                 raise LLMError(f"{p['api_key_env']} is not set in .env (needed for {model_id})")
-        if self.usage is not None:
-            scope_model = model_id if p.get("limit_scope", "model") == "model" else None
-            used = self.usage.requests_today(pname, scope_model)
-            if used >= int(p["rpd"]):
-                verdict = self.ask_provider(model_id, key, scope_model)
-                raise QuotaExhausted(f"{pname}/{model_id}: daily budget of {p['rpd']} requests used. {verdict}")
         if p["kind"] == "ollama_native":
             # a model may override the provider's load options (e.g. an 8B model cannot put every layer on a
             # 4 GB GPU: `options: {num_gpu: null}` leaves the placement to Ollama); null removes an option
@@ -377,14 +339,10 @@ class LLMClient:
                 if resp.status_code == 200:
                     text, reasoning, tin, tout, finish = adapter.parse(resp.json())
                     limiter.settle(entry, tin + tout)
-                    if self.usage is not None:
-                        self.usage.add_usage(pname, model_id, tin + tout)
                     return ChatResult(text, reasoning, model_id, pname, m["model"], tin, tout,
                                       time.perf_counter() - t0, finish)
                 body = resp.text[:1000]
                 status = resp.status_code
-                if self.usage is not None:
-                    self.usage.add_usage(pname, model_id, 0)
                 if status == 429 and DAILY_RE.search(body):
                     raise QuotaExhausted(f"{pname}/{model_id}: daily quota reached ({body[:200]})")
                 if status in (400, 403) and SAFETY_RE.search(body):

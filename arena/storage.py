@@ -201,22 +201,3 @@ class Storage:
                  role: str | None, model_id: str | None) -> None:
         self._exec("INSERT OR REPLACE INTO live VALUES(1,?,?,?,?,?,?,?)",
                    (run_id, trial_id, step_key, agent, role, model_id, now_iso() if step_key else None))
-
-    # ------------------------------------------------------------ usage (daily request budget)
-    def add_usage(self, provider: str, model_id: str, tokens: int) -> None:
-        day = utc_day()
-        self._exec("INSERT INTO usage VALUES(?,?,?,1,?) ON CONFLICT(day,provider,model_id) "
-                   "DO UPDATE SET requests=requests+1, tokens=tokens+excluded.tokens",
-                   (day, provider, model_id, int(tokens)))
-
-    def requests_today(self, provider: str, model_id: str | None = None) -> int:
-        if model_id:
-            row = self._one("SELECT COALESCE(SUM(requests),0) AS n FROM usage WHERE day=? AND provider=? AND model_id=?",
-                            (utc_day(), provider, model_id))
-        else:
-            row = self._one("SELECT COALESCE(SUM(requests),0) AS n FROM usage WHERE day=? AND provider=?",
-                            (utc_day(), provider))
-        return int(row["n"]) if row else 0
-
-    def usage_today(self) -> list[dict]:
-        return self._all("SELECT * FROM usage WHERE day=? ORDER BY provider, model_id", (utc_day(),))

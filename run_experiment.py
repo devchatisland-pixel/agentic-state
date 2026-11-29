@@ -197,7 +197,7 @@ class Runner:
 
 def check_providers(cfg: dict, storage: Storage, only: list[str] | None = None) -> int:
     """One tiny JSON call per enabled model, or only per model in `only` (from --models)."""
-    client = LLMClient(cfg, usage=storage)
+    client = LLMClient(cfg)
     msgs = [{"role": "system", "content": "Reply with JSON only."},
             {"role": "user", "content": 'Reply exactly with this JSON object: {"ok": true, "word": "arena"}'}]
     worst = 0
@@ -450,7 +450,7 @@ def main(argv: list[str] | None = None) -> int:
               + ", ".join(f"{m}={len(storage.trials(run_id, m))} trials" for m in modules))
     preset = get_preset(cfg, preset_name)
     cfg = apply_preset_providers(cfg, preset)
-    client = LLMClient(cfg, usage=storage, mock=args.mock, mock_delay=args.mock_delay)
+    client = LLMClient(cfg, mock=args.mock, mock_delay=args.mock_delay)
     runner = Runner(cfg, preset, storage, client, run_id, args.mock, run_seed=run_seed, force_resume=args.force_resume)
     if args.live:
         from live_monitor import start_in_background
@@ -517,9 +517,6 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_analyze and not args.gate_only:
         res = analyze.run(storage, run_id, resolve(paths["results_dir"]), dash)
         print(f"\nReport:    {res['report']}\nDashboard: {res['dashboard']}")
-    usage = storage.usage_today()
-    if usage and not args.mock:
-        print("Free-tier usage today: " + ", ".join(f"{u['model_id']}={u['requests']}" for u in usage))
     if args.live:  # keep the live page up after the run so results can be read in the morning
         import time
         print(f"\nRun finished. The live monitor stays open at http://localhost:{args.live_port} "

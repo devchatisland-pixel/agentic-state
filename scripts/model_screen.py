@@ -58,7 +58,7 @@ STATEMENTS = [("12 + 15 = 27", True), ("12 + 15 = 29", False), ("A kilometre is 
 def screen(model: str, cfg: dict, items: int, repeats: int) -> dict:
     tmp = Path(tempfile.mkdtemp(prefix="screen-"))
     st = Storage(tmp / "s.sqlite", tmp / "j")
-    client = LLMClient(cfg, usage=None)
+    client = LLMClient(cfg)
     t0 = time.perf_counter()
     ctx = lambda mod: TrialContext(client, st, f"screen-{model}", f"gate-{mod}", f"gate-{mod}", 7)  # noqa: E731
     temps = [0.7]
