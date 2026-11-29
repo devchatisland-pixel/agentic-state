@@ -225,7 +225,7 @@ The preset is deliberately short (1 pre-check repeat, 6 rounds, 12 turns, 4 mode
 Ollama): it exercises every code path in a few hours. It is a test of the machinery, not of the models. A colony needs
 at least 10 turns: drilling from turn 2 empties the energy at turn 8 at the earliest (the runner warns below that).
 
-**smollm2 day** (`--preset smollm2`, run type `smoke`): a quick, complete test where **every seat of every module** is `smollm2:1.7b`, the fastest local model. One model only, so Ollama never has to unload or reload anything. 10 A trials (2 of them no-majority controls), 16 B chains, 6 C colonies. It is **not** a model comparison and **not evidence**: smollm2 fails all three solo pre-checks ([audit of 23 Nov](../runs/20261123-160515-smollm2-ABC.md)). Use it to check the pipeline after code changes.
+**smollm2 day** (`--preset smollm2`, run type `smoke`): a quick, complete test where **every seat of every module** is `smollm2:1.7b`, the fastest local model. One model only, so Ollama never has to unload or reload anything. 10 A trials (2 of them no-majority controls), 16 B chains, 6 C colonies. It is **not** a model comparison and **not evidence**: smollm2 fails all three solo pre-checks. Use it to check the pipeline after code changes.
 
 ```powershell
 uv run python run_experiment.py --module all --preset smollm2 --live

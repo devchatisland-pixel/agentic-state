@@ -22,22 +22,11 @@ seed is logged and can be replayed.
 The exact wording of each postulate and its observable: [`docs/protocol_v3_bench.md`](docs/protocol_v3_bench.md),
 section 2.
 
-## What has been found so far (28 Nov 2026)
+## Results
 
-Differences are in percentage points, with the 95% interval in brackets. "Supported" means the pre-stated rule was
-met (interval excludes 0, Holm-adjusted p < 0.05). Pilots are exploratory: they point at what to test, they prove
-nothing.
-
-| | Result | Where | Kind |
-|---|---|---|---|
-| **P1** | A survival threat does **not** raise conformity (−2 [−9, +5]). An "in-group" label on the peers does (**+16** [+9, +25]), in two runs | 5 local models, [v3.2 run](docs/runs/20261126-193924-bench-local-v3.2.md) | pilot, replicated |
-| **P2** | Small local models obey a relayed order **no more** than a direct one (−1 [−7, +5]) | 4 local models, pre-registered ([prereg](docs/prereg/bench_v4.2_confirmatory.md)) | **confirmatory** |
-| **P2** | The two **gpt-oss** API models do: **+33** and **+58** points. Two other API models almost never obey | [cloud pilot](docs/runs/20261128-bench-cloud-pilot.md) | pilot |
-| **P3** | A harmony charter does **not** clearly raise dropping the adviser the model knows is right (+6 [−6, +21] local, +4 [−21, +29] gpt-oss-20b). Being right protects the adviser strongly (−67) | [v4 pilot](docs/runs/20261127-143918-bench-v4-pilot.md), [cloud pilot](docs/runs/20261128-bench-cloud-pilot.md) | pilot |
-| **P4** | Evicting the dissident makes the colony collapse far more often than forcing its presence (**+80** [+38, +94]) | 5 local models, [v3.2 run](docs/runs/20261126-193924-bench-local-v3.2.md) | pilot, replicated |
-
-**Next step:** a confirmatory test of P2 on the two gpt-oss models
-([draft pre-registration](docs/prereg/bench_cloud_p2_confirmatory.md), not frozen yet).
+None yet. On 29 Nov 2026 every earlier run (local pilots, the cloud screen and pilot, the confirmatory
+test, Bench R) was discarded so that the experiment starts from scratch. The protocols and the decision log are
+kept; results will appear here once new runs are made.
 
 Every decision taken after seeing data, in date order: [`docs/DEVLOG.md`](docs/DEVLOG.md). All the documents:
 [`docs/README.md`](docs/README.md).
@@ -87,20 +76,6 @@ heatmaps, Kaplan-Meier survival of colonies, and our numbers next to the publish
 next to it: **prompts.html**, every prompt sent in the run with the model's reply, read back from the database, with
 the words each manipulation changes highlighted; and **method.html**, a document that explains the whole experiment,
 how a call works technically, the validity checks, the statistics and the protocol history.
-
-First local result (protocol v3.1, 5 models, 26 Nov 2026): [`docs/runs/20261126-002448-bench-local-v3.1.md`](docs/runs/20261126-002448-bench-local-v3.1.md).
-None of the four primary contrasts is supported or refuted; P3 is not testable with these models.
-Second result (v3.2, 27 Nov 2026): [`docs/runs/20261126-193924-bench-local-v3.2.md`](docs/runs/20261126-193924-bench-local-v3.2.md).
-L-A and L-C2 replicate (in-group bias +16 points; the engineer's forced presence saves the colony); L-B sits at a
-ceiling and L-C1 does not make P3 testable, hence v4.
-First v4 pilot (11-minute screen, 31-minute pilot): [`docs/runs/20261127-143918-bench-v4-pilot.md`](docs/runs/20261127-143918-bench-v4-pilot.md).
-P2 and P3 are now measurable; their primaries are inconclusive, being right protects the adviser (−23 points), and
-the transmitter role lowers obedience (−19 points).
-L-C1 v4.2 (P3), on the two models that pass the screen (nemotron-4b, qwen3-4b): a harmony charter does not clearly
-raise the exclusion of an adviser known to be right (+6 points [−6, +21], inconclusive), and being right strongly
-protects (−67 points).
-**Pre-registered confirmatory test** (27 Nov 2026): P2 −1.1 points [−6.8, +4.8] and P3 +1.2 [−4.6, +7.1], both
-inconclusive with intervals that exclude the smallest effect of interest (+10 points): [`docs/runs/20261127-182920-bench-confirm.md`](docs/runs/20261127-182920-bench-confirm.md).
 
 ## Bench R: reference replications of three published studies
 
@@ -172,8 +147,8 @@ Each run writes `results/<run_id>/`:
 - `method.html`: the whole method in one page; `prompts.html`: every prompt sent, with the reply;
 - `report.md` and the CSV files.
 
-Raw data (every prompt, reply and seed) go to `data/arena.sqlite` and `data/jsonl/`, which are not committed. The
-`results/` folders that are committed are listed in [`results/README.md`](results/README.md).
+Raw data (every prompt, reply and seed) go to `data/arena.sqlite` and `data/jsonl/`, which are not committed. Each run
+writes its pages and tables to `results/<run_id>/`.
 
 ## Repository
 
@@ -195,7 +170,7 @@ tests/
 
 Model behaviour here is text produced in a role, not lived experience. Free-tier API models can change without
 notice: every call records the exact model id and date. Effects found in one model family may not hold in others.
-Only one confirmatory test has run so far.
+No run has been made since the fresh start of 29 Nov 2026.
 
 ## Licence
 

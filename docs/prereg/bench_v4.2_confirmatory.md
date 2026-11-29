@@ -13,7 +13,7 @@ These results come from pilots and are **not** evidence for this test. They are 
 - **P3, L-C1 v4.2:** one pilot on the 2 screened models. The primary was +6 points [−6, +21]. Being right protected:
   −67 points.
 
-Sources: `docs/runs/20261127-143918-bench-v4-pilot.md`, `docs/DEVLOG.md` (27 Nov 2026),
+Sources: the write-up of `20261127-143918-bench-v4-pilot` (removed on 29 Nov 2026), `docs/DEVLOG.md` (27 Nov 2026),
 `docs/protocol_v4_bench.md`.
 
 ## 2. Hypotheses

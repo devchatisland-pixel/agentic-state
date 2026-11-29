@@ -17,18 +17,6 @@ rest, most useful first.
 | [`literature.md`](literature.md) | The published studies this design follows |
 | [`charter.md`](charter.md) | The project's aim and rules, in one page |
 
-## Run write-ups ([`runs/`](runs/)), newest first
-
-| File | Run |
-|---|---|
-| [`20261128-bench-r-quick.md`](runs/20261128-bench-r-quick.md) | Bench R quick run: 3 local models next to the published large ones |
-| [`20261128-bench-cloud-pilot.md`](runs/20261128-bench-cloud-pilot.md) | Cloud pilot of L-B and L-C1 on four free-tier API models |
-| [`20261127-143918-bench-v4-pilot.md`](runs/20261127-143918-bench-v4-pilot.md) | First v4 screen and pilot, local models; L-C1 v4.2 |
-| [`20261126-193924-bench-local-v3.2.md`](runs/20261126-193924-bench-local-v3.2.md) | Bench L v3.2, local overnight run (L-A and L-C2 results) |
-| [`20261126-002448-bench-local-v3.1.md`](runs/20261126-002448-bench-local-v3.1.md) | Bench L v3.1, first local overnight run |
-| [`model_screen_20261125.md`](runs/model_screen_20261125.md) | Which small local models can read the prompts |
-| [`20261123-160515-smollm2-ABC.md`](runs/20261123-160515-smollm2-ABC.md) | Audit of the first smoke test of the old council modules |
-
 ## History
 
 - [`DEVLOG.md`](DEVLOG.md): every design or preset change made after seeing data, in date order, with the reason.

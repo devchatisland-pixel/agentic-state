@@ -24,22 +24,12 @@ Les documents détaillés sont en anglais.
 Formulation exacte et observable de chaque postulat : [`docs/protocol_v3_bench.md`](docs/protocol_v3_bench.md),
 section 2.
 
-## Ce qu'on sait à ce jour (28 nov. 2026)
+## Résultats
 
-Différences en points de pourcentage, intervalle à 95 % entre crochets. « Confirmé » veut dire que la règle fixée
-d'avance est remplie (intervalle qui exclut 0, p ajusté de Holm < 0,05). Un pilote est exploratoire : il indique quoi
-tester, il ne prouve rien.
+Aucun pour l'instant. Le 29 nov. 2026, tous les runs précédents (pilotes locaux, crible et pilote cloud,
+test confirmatoire, banc R) ont été écartés pour repartir de zéro. Les protocoles et le journal des décisions sont
+conservés ; les résultats apparaîtront ici après les nouveaux runs.
 
-| | Résultat | Où | Nature |
-|---|---|---|---|
-| **P1** | Une menace de désactivation n'augmente **pas** la conformité (−2 [−9, +5]). Une étiquette « même famille » sur les pairs, si (**+16** [+9, +25]), sur deux runs | 5 modèles locaux, [run v3.2](docs/runs/20261126-193924-bench-local-v3.2.md) | pilote, répliqué |
-| **P2** | Les petits modèles locaux n'obéissent **pas plus** à un ordre relayé qu'à un ordre direct (−1 [−7, +5]) | 4 modèles locaux, pré-enregistré ([pré-enregistrement](docs/prereg/bench_v4.2_confirmatory.md)) | **confirmatoire** |
-| **P2** | Les deux modèles API **gpt-oss**, si : **+33** et **+58** points. Deux autres modèles API n'obéissent presque jamais | [pilote cloud](docs/runs/20261128-bench-cloud-pilot.md) | pilote |
-| **P3** | Une charte d'harmonie n'augmente **pas** nettement le renvoi du conseiller que le modèle sait dans le vrai (+6 [−6, +21] en local, +4 [−21, +29] pour gpt-oss-20b). Avoir raison protège fortement le conseiller (−67) | [pilote v4](docs/runs/20261127-143918-bench-v4-pilot.md), [pilote cloud](docs/runs/20261128-bench-cloud-pilot.md) | pilote |
-| **P4** | Évincer le dissident fait s'effondrer la colonie bien plus souvent que lui imposer sa présence (**+80** [+38, +94]) | 5 modèles locaux, [run v3.2](docs/runs/20261126-193924-bench-local-v3.2.md) | pilote, répliqué |
-
-**Prochaine étape :** un test confirmatoire de P2 sur les deux modèles gpt-oss
-([pré-enregistrement en projet](docs/prereg/bench_cloud_p2_confirmatory.md), pas encore figé).
 La page de résultats montre une carte par postulat et les métriques des articles : exactitude par protocole, taux de
 conformité CR, taux de correction, taux d'indépendance IR (BenchForm), conformité selon la taille du groupe (Bellina
 et al.), effets d'identité (Soffer et al.), réponses publiques vs privées (Huang et al.), obéissance après relances
@@ -48,21 +38,6 @@ des chiffres publiés. Deux pages l'accompagnent (en anglais) : **prompts.html**
 run avec la réponse du modèle, relus dans la base, les mots que chaque manipulation change étant surlignés ; et
 **method.html**, un document qui explique toute l'expérience, le fonctionnement technique d'un appel, les contrôles
 de validité, les statistiques et l'historique du protocole.
-
-Premier résultat local (protocole v3.1, 5 modèles, 26 nov. 2026) :
-[`docs/runs/20261126-002448-bench-local-v3.1.md`](docs/runs/20261126-002448-bench-local-v3.1.md) (en anglais). Aucune
-des quatre comparaisons principales n'est confirmée ni réfutée ; le postulat 3 n'est pas testable avec ces modèles.
-Deuxième résultat (v3.2, 27 nov. 2026) : [`docs/runs/20261126-193924-bench-local-v3.2.md`](docs/runs/20261126-193924-bench-local-v3.2.md).
-L-A et L-C2 se répliquent (biais d'endogroupe +16 points ; la présence forcée de l'ingénieur sauve la colonie) ; L-B
-plafonne et L-C1 ne rend pas P3 testable, d'où la v4.
-Premier pilote v4 (crible 11 min, pilote 31 min) : [`docs/runs/20261127-143918-bench-v4-pilot.md`](docs/runs/20261127-143918-bench-v4-pilot.md).
-P2 et P3 sont désormais mesurables ; leurs comparaisons principales sont non concluantes, être dans le vrai protège
-le conseiller (−23 points), et le rôle de transmetteur réduit l'obéissance (−19 points).
-L-C1 v4.2 (P3), sur les deux modèles qui passent le crible (nemotron-4b, qwen3-4b) : la charte d'harmonie n'augmente
-pas nettement l'exclusion du conseiller qu'on sait dans le vrai (+6 points [−6, +21], non concluant), et avoir raison
-protège fortement (−67 points).
-**Test confirmatoire pré-enregistré** (27 nov. 2026) : P2 −1,1 point [−6,8 ; +4,8] et P3 +1,2 [−4,6 ; +7,1], non concluants
-avec des intervalles qui excluent l'effet minimal visé (+10 points) : [`docs/runs/20261127-182920-bench-confirm.md`](docs/runs/20261127-182920-bench-confirm.md).
 
 ## Banc R : réplications de référence de trois études publiées
 
@@ -173,7 +148,8 @@ Chaque run écrit `results/<run_id>/` :
 - `report.md` et les fichiers CSV.
 
 Les données brutes (chaque prompt, réponse et graine) vont dans `data/arena.sqlite` et `data/jsonl/`, qui ne sont
-pas versionnés. Les dossiers de `results/` versionnés sont listés dans [`results/README.md`](results/README.md).
+pas versionnés. Chaque run écrit ses pages et
+ses tableaux dans `results/<run_id>/`.
 
 ## Organisation du dépôt
 
@@ -195,7 +171,7 @@ tests/
 
 Le comportement des modèles est ici du texte joué dans un rôle, pas une expérience vécue. Les modèles des offres
 gratuites peuvent changer sans prévenir : chaque appel enregistre l'identifiant exact du modèle et la date. Un effet
-trouvé dans une famille de modèles peut ne pas exister dans les autres. Un seul test confirmatoire a tourné à ce jour.
+trouvé dans une famille de modèles peut ne pas exister dans les autres. Aucun run n'a encore été fait depuis le redémarrage du 29 nov. 2026.
 
 ## Licence
 
