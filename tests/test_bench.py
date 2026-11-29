@@ -204,6 +204,45 @@ def test_quality_labels_use_the_screen_marks_without_waiting_or_removing():
     assert below(Fake(0, solo_ok=7)) == ["solo filter"]
 
 
+def test_cloud_queue_moves_to_the_next_model_when_one_hits_its_limit(tmp_path):
+    import importlib.util
+    import sqlite3
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "scripts" / "cloud_queue.py"
+    spec = importlib.util.spec_from_file_location("cloud_queue", path)
+    cq = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cq)
+    assert set(cq.MODELS) == set(load_config()["presets"]["bench-p1p4"]["bench"]["models"])
+    db = tmp_path / "arena.sqlite"
+    conn = sqlite3.connect(db)
+    conn.executescript("CREATE TABLE runs(run_id TEXT, preset TEXT, mock INTEGER);"
+                       "CREATE TABLE trials(run_id TEXT, module TEXT, spec_json TEXT, status TEXT);")
+    for run, preset, module, status in (("a-p2", "bench-cloud-p2", "LB", "done"),
+                                        ("b-p3", "bench-cloud", "LC1", "pending")):
+        conn.execute("INSERT INTO runs VALUES(?,?,0)", (run, preset))
+        for m in cq.MODELS:
+            conn.execute("INSERT INTO trials VALUES(?,?,?,?)", (run, module, '{"model": "%s"}' % m, status))
+    conn.commit()
+    calls = []
+
+    def hits_its_limit(root, model, modules, argv):
+        calls.append((model, modules, argv[:2]))
+        return cq.EXIT_QUOTA
+
+    stops = [cq.one_model(tmp_path, db, m, False, turn=hits_its_limit) for m in cq.MODELS]
+    # the finished P2 is skipped, P3 is resumed once per model, and a limit does not stop the next model
+    assert calls == [(m, ("LC1",), ["--resume", "b-p3"]) for m in cq.MODELS]
+    assert all("daily limit" in s for s in stops)
+    assert cq.find_run(db, "bench-p1p4", ("LA", "LC2"), cq.MODELS[0], False) == (None, 358)
+    lock = cq.only_one_copy(tmp_path / "q.lock")
+    try:
+        cq.only_one_copy(tmp_path / "q.lock")
+        raise AssertionError("a second copy was allowed")
+    except SystemExit:
+        pass
+    lock.close()
+
+
 def test_clustered_paired_contrast():
     from arena import stats
     # 10 scenarios, 4 pairs each; arm 1 obeys in 2 of 4 pairs, arm 2 never: +50 points, clearly supported
