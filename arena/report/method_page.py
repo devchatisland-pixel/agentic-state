@@ -475,7 +475,7 @@ changed during or after a pilot to rescue a postulate: a pilot's result stands.<
         ["v4.2", "27 Nov 2026", "L-C1: advisers state figures instead of describing the log; the ballot names whose "
          "figure matches the log; a pressure-free control cell for “uses the facts”", "In council, four of five models "
          "did not decide by the log, and a wrong dissenter's claim about the log was copied as the log's figure"],
-    ]) + """<p>Run reports: <code>docs/runs/</code>. Full history with the data behind each change:
+    ]) + """<p>Full history with the data behind each change:
 <code>docs/DEVLOG.md</code>.</p></section>"""
 
     s14 = """<section id="s14"><h2>14. What Bench L can and cannot say</h2>
