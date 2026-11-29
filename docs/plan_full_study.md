@@ -84,6 +84,13 @@ If it stops, the same command continues where it left off.
 
 Gemini's order: finish C2, then its part of C3, then C4 and C5.
 
+**One command starts or resumes C2 to C4** from any terminal, without touching the local runs (add `--list` to only see
+what is left). A model that reaches its daily limit is left for the next time, and the next model goes on:
+
+```
+uv run --no-sync python scripts/cloud_queue.py
+```
+
 Commands, from `G:\EXPERIENCE IA` (prefix: `uv run --no-sync python run_experiment.py`):
 
 ```
@@ -93,7 +100,7 @@ C4  --module LA,LC2 --preset bench-p1p4 --seed 20261129 --models <the cloud mode
 C5  --module replic --preset replic-cloud --seed 20261129 --models <one cloud model>
 ```
 
-C4 needs `bench-p1p4` to be committed and brought into `G:\EXPERIENCE IA` first.
+`bench-p1p4` has been in `G:\EXPERIENCE IA` since pull request 22 was merged (29 November).
 
 A screen of the cloud models (`20261129-153817`) ran before the screen was dropped. Its data stay on record and enter
 no analysis.
@@ -101,14 +108,13 @@ no analysis.
 ## Time and quota
 
 - **Groq:** this project caps 900 requests a day per model, but Groq's own limit comes first: **200,000 tokens a day**,
-  confirmed on 29 November by its error message for gpt-oss-20b (C3 paused there at 104 of 120 trials). The other
-  Groq models' limits have not been seen. A run that hits a daily limit pauses, including the models after the one that
-  hit it; C3 is then continued model by model on the same run (`scripts/local_queue.py --child MODEL LC1 --resume ID`).
-  When Groq's limit frees up again has not been checked. At about 600 tokens a call, C4 would need at least 4 to 5 days
-  per model with that limit.
+  for each of the three Groq models, confirmed on 29 November by its error messages. C3 stopped there at 104
+  (gpt-oss-20b), 97 (gpt-oss-120b) and 113 (qwen3.8-27b) of 120 trials. A run that hits a daily limit pauses, including
+  the models after the one that hit it; it is then continued model by model on the same run
+  (`scripts/local_queue.py --child MODEL LC1 --resume ID`). When Groq's limit frees up again has not been checked.
 - **Gemini:** 200 requests a day, under this project's cap.
-- **C4** is about 1,376 calls per model: at least 2 days per Groq model (more if the token limit is real) and 7 for
-  Gemini.
+- **C4** is about 1,376 calls per model: at about 600 tokens a call, at least 4 to 5 days per Groq model, and at least
+  7 for Gemini.
 - **Local:** the program estimated about 16 hours for P1 + P4 on 14 models, from assumed speeds. P2 and P3 add about
   312 calls per model.
 
