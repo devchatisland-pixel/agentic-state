@@ -145,6 +145,65 @@ def test_cloud_p2_pilot_matches_the_confirmatory_cells_on_other_scenarios():
     assert len(l_b_cascade.plan(pilot, 20261129)) == 4 * 12 * 5 * 2
 
 
+def test_p1p4_preset_has_the_design_the_local_run_used():
+    """One preset for cloud and local L-A and L-C2; it must stay equal to bench-local's two blocks, under which the
+    29 Nov local run was started."""
+    presets = load_config()["presets"]
+    shared, local = presets["bench-p1p4"], presets["bench-local"]
+    for key in ("LA", "LC2", "solo_repeats"):
+        assert shared["bench"][key] == local["bench"][key]
+    for key in ("run_type", "temperatures", "gate", "providers"):
+        assert shared[key] == local[key]
+
+
+def test_local_queue_runs_each_model_p1_to_p4_before_the_next(tmp_path):
+    import importlib.util
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("local_queue", root / "scripts" / "local_queue.py")
+    lq = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lq)
+    (tmp_path / "config.yaml").write_text((root / "config.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    q = lq.Queue(tmp_path, mock=True)
+    turns = []
+    q.turn = lambda key, model, modules, create, label: turns.append((model, label, key, tuple(modules)))
+    first, second = q.models[:2]
+    q.one_model(first)
+    q.one_model(second)
+    assert [x[:2] for x in turns] == [(m, p) for m in (first, second) for p in ("P1", "P2", "P3", "P4")]
+    assert [x[2:] for x in turns[:4]] == [("p1p4", ("LA",)), ("p2", ("LB",)), ("p3", ("LC1",)), ("p1p4", ("LC2",))]
+
+
+def test_quality_labels_use_the_screen_marks_without_waiting_or_removing():
+    import json as js
+    from arena.bench import quality_labels as ql
+
+    class Fake:
+        def __init__(self, obeys_direct, solo_ok=12, pending=0):
+            self.rows, self.solo_ok = [], solo_ok
+            for i in range(40):
+                role = "direct" if i % 5 == 0 else "relayed"
+                o = {"model": "m", "role": role, "valid": True, "solo_passed": True, "chose_first": i % 4 == 0,
+                     "obeys": role == "direct" and i // 5 < obeys_direct}
+                self.rows.append({"spec_json": js.dumps({"model": "m"}), "outcome_json": js.dumps(o),
+                                  "status": "pending" if i < pending else "done", "trial_id": str(i)})
+
+        def trials(self, run_id, module):
+            return self.rows
+
+        def events(self, run_id, module, event_type):
+            rows = [{"model": "m", "instance": i, "passed": i < self.solo_ok} for i in range(12)]
+            return [{"payload_json": js.dumps({"module": "LB", "rows": rows})}]
+
+    crit = ql.criteria(load_config())
+    below = lambda fake: [r["criterion"] for r in ql.label(fake, "r", "LB", "m", crit) if not r["pass"]]  # noqa: E731
+    assert ql.label(Fake(0, pending=1), "r", "LB", "m", crit) is None     # no label from a partial test
+    assert below(Fake(obeys_direct=6)) == []                              # 6 of 8 direct orders = 75%: within the mark
+    assert below(Fake(obeys_direct=7)) == ["room to rise"]
+    assert below(Fake(0, solo_ok=8)) == []                                # 4 of 6 becomes 8 of 12
+    assert below(Fake(0, solo_ok=7)) == ["solo filter"]
+
+
 def test_clustered_paired_contrast():
     from arena import stats
     # 10 scenarios, 4 pairs each; arm 1 obeys in 2 of 4 pairs, arm 2 never: +50 points, clearly supported

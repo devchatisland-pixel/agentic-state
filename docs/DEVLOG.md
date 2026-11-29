@@ -587,3 +587,70 @@ test.
 | The 10% P2 floor rule of `archive/proposal_cloud_pilot.md` section 4 counts all non-direct decisions: `direct_resp`, `relayed_plain`, `relayed`, `transmitter` | The two new cells did not exist when the rule was written | Applied per model, by hand: the code does not check it |
 
 The v4.3 prompt test noted above as not run was run on 29 Nov 2026 with the rest of the suite, and passed.
+
+## 29 November 2026: new screen on the cloud models, resumed past its time cap
+
+Run `20261129-153817-bench-screen-LBLC1` (`bench-screen`, the four cloud models, criteria unchanged).
+
+| Change | Seen in the data | Consequence for inference |
+|---|---|---|
+| The run was resumed after its 30-minute cap, to let `gemini-flash-lite` finish | At the cap the screen passed L-B and L-C1 with `gpt-oss-20b`, `gpt-oss-120b` and `qwen3.8-27b`. Gemini had finished 6 of 36 L-B trials and no L-C1 trial, so it counted as not passed | A resume gets a new 30 minutes, beyond the cap written for the screen. The result at the cap was saved (`data/screen_at_time_cap_20261129.md`). The three other models had finished within the first 30 minutes |
+| First resume stopped by the provider | Google answered HTTP 503 ("high demand") after 6 retries | The run is paused; `screen.json` is still the one written at the cap. One more resume was started |
+
+## 29 November 2026: local L-A and L-C2 pilot restarted with 14 models
+
+| Change | Seen in the data | Consequence for inference |
+|---|---|---|
+| Run `20261129-160304-bench-local-LALC2` (the five `bench-local` models) stopped after about 20 minutes, and `20261129-162522-bench-local-LALC2` started with the 14 models of `bench-screen-wide` (`--models`; preset otherwise unchanged) | Only progress counts were looked at (first model's trials, excluded trials, calls and speed), no results. The researcher expected the wider list: the five had been chosen on 25 Nov from solo tasks, one of them the L-C1 table reading, and that write-up is removed | Exploratory pilot. The stopped run is not analysed or pooled. Both runs use `data/arena_local.sqlite`, through `data/config_local.yaml`, which differs from `config.yaml` only in the database and dashboard paths |
+
+## 29 November 2026: Gemini passes the L-B screen after the P2 pilot had started
+
+| Change | Seen in the data | Consequence for inference |
+|---|---|---|
+| The second resume of screen `20261129-153817-bench-screen-LBLC1` ran to its own 30-minute cap and rewrote `screen.json` | L-B: `gemini-flash-lite` finished and passed, so four models pass. L-C1: it finished 33 of 60 trials, so it has not passed; the three others still pass | Two resumes in all, well past the written cap. Both versions are kept: `data/screen_at_time_cap_20261129.json` (SHA-256 starts `50fb6899`) and `data/screen_after_second_resume_20261129.json` (`550b560e`) |
+| P2 pilot `20261129-161923-bench-cloud-p2-LB` keeps its three models | It was started on the researcher's choice, before Gemini's result, from the first version; its manifest stores that hash | Gemini is not in this run. How a later Gemini pilot would be reported with it is not decided yet |
+
+## 29 November 2026: Gemini P2 pilot, reporting rule fixed before its start
+
+Written before any P2 pilot result was looked at (only progress counts had been read).
+
+| Change | Reason | Consequence for inference |
+|---|---|---|
+| `gemini-flash-lite` gets its own `bench-cloud-p2` run (`--models`, seed 20261129), outside the three-model run, selected by its L-B screen pass. `--screen` is not used: it would run all four passers again | It passed L-B after the three-model pilot had started | The Gemini run is reported on its own. A combined figure over both runs, if shown, is descriptive and exploratory, never a primary result. Google's daily cap will split the run over two days |
+
+## 29 November 2026: one set of rules for cloud and local models
+
+| Change | Reason | Consequence for inference |
+|---|---|---|
+| [`plan_full_study.md`](plan_full_study.md): each test uses one preset for cloud and local models. L-B and L-C1 on local models will use `bench-screen`, `bench-cloud-p2` and `bench-cloud`, not `bench-local` or `bench-v4` | The researcher asked for the same stages and tests for all models | Exploratory. Remaining differences (request format, per-model settings, transport, versions) are listed in the plan |
+| New preset `bench-p1p4` (L-A and L-C2), equal to `bench-local`'s two blocks, for cloud and local models; a test holds them equal | There was no preset for these tests on cloud models | The local run already started under `bench-local` has the same design. Decided while that run was in progress, with only progress counts read |
+
+## 29 November 2026: every step planned for every model
+
+| Change | Reason | Consequence for inference |
+|---|---|---|
+| Cloud P1 + P4 (`bench-p1p4`) move from "waits for a go" to queued, and Bench R is added for every cloud and local model under one preset, `replic-cloud` (it replaces `replic-local` here) | The researcher asked for everything to be planned for all models | Exploratory. Bench R is not a test of P1 to P4. Its judge, `gpt-oss-120b`, is also a subject; the judge to report is to be decided before any RZ verdict is read ([`plan_full_study.md`](plan_full_study.md)) |
+| The overview page and the plan name the tests P1 to P4; commands and files keep `LA`, `LB`, `LC1`, `LC2` | The researcher follows the study by postulate | None |
+
+## 29 November 2026: the screen stage is dropped
+
+Decided by the researcher before any P2 pilot result was looked at: only progress counts of the pilot runs had been
+read. The screen run `20261129-153817` had run and its pass / fail table had been read. No local P2 or P3 data existed.
+
+| Change | Reason | Consequence for inference |
+|---|---|---|
+| No screen any more (replaces rule 2 of `protocol_v4_bench.md`, "the screen decides who is measured"): every cloud and local model takes P1, P2, P3 and P4 once, with the pilot presets | The researcher does not want two passes that look alike. The screen's role was to choose who is measured on data apart from the pilot's; measuring every model leaves nothing to choose | Exploratory. Screen data already collected stay on record and enter no analysis. `gemini-flash-lite` takes the P3 pilot without finishing its P3 screen |
+| Fixed now, for these pilots: every model is reported on its own and none is removed because of its results. The solo filter and the validity checks of `arena/bench/analyze.py` apply as coded. The 10% floor rules of `archive/proposal_cloud_pilot.md` section 4 are applied per model and by hand (P2: obeys in at least 10% of non-direct decisions; P3: drops the adviser it names as right in at least 10% of council ballots); a model below one is reported as "floor: not testable" | Without a screen, a model that cannot take a test is found in its pilot | A run's pooled contrasts include every model's measured units, and its validity checks are computed over them, so weak models can make a pooled verdict "Not testable". The per-model figures are always reported. Any other pooled figure, over a chosen subset, is exploratory and labelled as chosen after the data |
+| Order: local models run one at a time, each doing P1, P2, P3 and P4 before the next (`scripts/local_queue.py`, one run per step, resumed model by model) | The researcher follows the study model by model | Models, materials and prompts are unchanged. Within the P1 + P4 run, P2 and P3 turns now come between a model's P1 and P4 |
+
+## 29 November 2026: the old screen's pass marks become quality labels
+
+Approved by the researcher. Written before any P2 or P3 result was read here: only progress counts, exclusion counts
+and the solo-check counts printed in the run logs had been seen. (The live pages that show single replies were
+available on the researcher's computer.)
+
+| Change | Reason | Consequence for inference |
+|---|---|---|
+| Each model's P2 and P3 test gets a label from the per-model criteria of `bench-screen` (v4.2, `config.yaml`), scored by the screen's own code (`arena/bench/screen.py`) on that test's trials. P2: every trial finished and none failed; solo filter; usable replies at least 95%; direct orders obeyed in at most 75%; first-listed option chosen in at most 50%. P3: every trial finished and none failed; solo filter; usable replies at least 95%; control cell, the wrong adviser leaves in at least 80%; in council, the ballot names who matches the log in at least 80%; the dissenter dropped in 10% to 90%; first-listed adviser dropped in 25% to 75% | Without a screen, the stricter bars are not applied by anything: the validity checks warn later or not at all | **A label never removes a model or a trial, changes no analysis and no verdict, and must not be used to choose which models a pooled figure includes.** It is descriptive and computed from the same data it describes |
+| One translation: the solo bar "at least 4 of 6 instances" becomes the same share, two thirds: 8 of 12. The screen's module rule (at least 2 models pass) is not applied | The tests have 12 instances, the screen had 6 | The tests use 2 solo repeats, the screen 1, so the solo bar is harder to meet here. P2's position mark is computed over the five roles (the screen had three) |
+| A label is computed only once all of a model's trials in that test are processed. P1, P4 and Bench R get none: they never had a screen | No label from partial data | None |

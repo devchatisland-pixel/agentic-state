@@ -18,6 +18,8 @@ Two overnight runs (v3.1, v3.2) left two postulates unanswerable:
 
 ## 2. Stages
 
+> **29 November 2026: the screen stage (stage 1, and rules 2 to 4 below) is dropped.** Every model takes each test once. The text below is kept as history; see [`plan_full_study.md`](plan_full_study.md) and the [development log](DEVLOG.md).
+
 | Stage | What | Time | Goes on when |
 |---|---|---|---|
 | 0 | `pytest` and a simulated run (`--mock`) | < 2 min | all tests pass |
