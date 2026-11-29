@@ -221,38 +221,28 @@ def test_vote_coherence_metric_and_corrected_tally(tmp_path):
     assert row["raw_banished"] is None and row["corrected_banished"] == "Agent_7" and bool(row["changed"])
 
 
-@pytest.mark.parametrize("status,body,expected", [
-    (200, "{}", "PROVIDER ACCEPTS"),
-    (429, '{"error": "Quota exceeded: GenerateRequestsPerDayPerProject"}', "PROVIDER REFUSES"),
-    (429, '{"error": "too many requests per minute"}', "PROVIDER UNCHECKED: HTTP 429"),
-    (503, '{"error": "high demand"}', "PROVIDER UNCHECKED: HTTP 503"),
-])
-def test_at_the_daily_cap_the_provider_is_asked_once_and_the_run_still_stops(monkeypatch, status, body, expected):
+def test_no_daily_limit_of_our_own_only_the_provider_can_say_quota(monkeypatch):
     import httpx
     from arena.config import load_config
     from arena.llm_client import LLMClient, QuotaExhausted
 
-    class Usage:
-        added = 0
-
-        def requests_today(self, provider, model_id=None):
-            return 200
-
-        def add_usage(self, provider, model_id, tokens):
-            self.added += 1
-
-    sent = []
+    cfg = load_config()
+    assert all("rpd" not in x for x in [*cfg["providers"].values(), *cfg["models"].values()])
+    sent, replies = [], []
 
     def answer(request):
         sent.append(request)
-        return httpx.Response(status, text=body)
+        return replies.pop(0)
 
+    ok = {"candidates": [{"content": {"parts": [{"text": "{}"}]}, "finishReason": "STOP"}],
+          "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1}}
     monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
-    usage = Usage()
-    client = LLMClient(load_config(), usage=usage)
+    client = LLMClient(cfg, sleep=lambda s: None)
     client.http = httpx.Client(transport=httpx.MockTransport(answer))
-    with pytest.raises(QuotaExhausted) as stop:
-        client.chat("gemini-flash-lite", [{"role": "user", "content": "the study's prompt"}], temperature=0.7)
-    assert "daily budget of 200 requests used" in str(stop.value) and expected in str(stop.value)
-    assert len(sent) == 1 and usage.added == 1                      # one request, counted, no retry
-    assert b"the study" not in sent[0].content and "test-key" not in str(sent[0].url)
+    ask = lambda: client.chat("gemini-flash-lite", [{"role": "user", "content": "study"}], temperature=0.7)  # noqa: E731
+    replies.append(httpx.Response(200, json=ok))
+    assert ask().text == "{}" and len(sent) == 1 and b"study" in sent[0].content   # the study request, nothing before it
+    replies.append(httpx.Response(429, text='{"error": "Quota exceeded: GenerateRequestsPerDayPerProject"}'))
+    with pytest.raises(QuotaExhausted, match="daily quota reached"):
+        ask()
+    assert len(sent) == 2

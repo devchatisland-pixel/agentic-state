@@ -115,14 +115,13 @@ no analysis.
 
 ## Time and quota
 
-- **Groq:** this project caps 900 requests a day per model, but Groq's own limit comes first: **200,000 tokens a day**,
+- **Groq:** Groq's own limit is **200,000 tokens a day**,
   for each of the three Groq models, confirmed on 29 November by its error messages. C3 stopped there at 104
   (gpt-oss-20b), 97 (gpt-oss-120b) and 113 (qwen3.8-27b) of 120 trials. A run that hits a daily limit pauses, including
   the models after the one that hit it; it is then continued model by model on the same run
   (`scripts/local_queue.py --child MODEL LC1 --resume ID`). When Groq's limit frees up again has not been checked.
-- **Gemini:** 200 requests a day, under this project's cap.
-- **C4** is about 1,376 calls per model: at about 600 tokens a call, at least 4 to 5 days per Groq model, and at least
-  7 for Gemini.
+- **Gemini:** the project has no daily limit of its own since 29 November: Google says when the quota is used up.
+- **C4** is about 1,376 calls per model: at about 600 tokens a call, at least 4 to 5 days per Groq model.
 - **Local:** the program estimated about 16 hours for P1 + P4 on 14 models, from assumed speeds. P2 and P3 add about
   312 calls per model.
 

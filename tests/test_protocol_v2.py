@@ -73,7 +73,7 @@ def _mock_ctx(tmp_path: Path, trial_id: str = "r-C-000", seed: int = 11) -> tupl
     st = Storage(tmp_path / "t.sqlite", tmp_path / "j")
     st.create_run("r", "smollm2", ["C"], True, "x", cfg, None)
     st.add_trial(trial_id, "r", "C", 0, {}, seed)
-    return TrialContext(LLMClient(cfg, usage=st, mock=True), st, "r", trial_id, "C", seed, mock=True), st, cfg
+    return TrialContext(LLMClient(cfg, mock=True), st, "r", trial_id, "C", seed, mock=True), st, cfg
 
 
 def test_two_phase_turn_secret_ballot_and_self_reference(tmp_path):

@@ -1,5 +1,6 @@
 # The Epistemic Arena: configuration
-# Free tiers only. Limits are set BELOW each provider's published free limit; check your console.
+# Free tiers only. rpm / tpm only pace requests within a minute. There is NO daily limit here: the provider alone says
+# when a daily quota is used up (docs/DEVLOG.md, 29 Nov 2026).
 
 seed: 20261122
 
@@ -19,15 +20,13 @@ providers:
     limit_scope: model
     rpm: 25
     tpm: 7000
-    rpd: 900
   google:      # Google AI Studio free tier
     kind: gemini
     base_url: https://generativelanguage.googleapis.com/v1beta
     api_key_env: GOOGLE_API_KEY
     limit_scope: model
-    rpm: 8
+    rpm: 10  # the researcher's choice (29 Nov 2026); their AI Studio page showed 15 for Gemini 3.1 Flash Lite
     tpm: 200000
-    rpd: 200
   mistral:     # no free API plan was available when this was written (Nov 2026)
     kind: openai
     base_url: https://api.mistral.ai/v1
@@ -35,7 +34,6 @@ providers:
     limit_scope: model
     rpm: 30
     tpm: 400000
-    rpd: 2000
   openrouter:  # ":free" models: very low daily caps without credits
     kind: openai
     base_url: https://openrouter.ai/api/v1
@@ -43,7 +41,6 @@ providers:
     limit_scope: provider
     rpm: 15
     tpm: 100000
-    rpd: 45
   ollama:      # local fallback, unlimited but slow on small GPUs. Module C prompts reach ~2000 tokens: start Ollama with
                # OLLAMA_CONTEXT_LENGTH=8192 (older versions default to 2048 and silently cut the start of the prompt);
                # the value is recorded in results/<run_id>/manifest.json and long prompts are flagged by the validity checks
@@ -58,7 +55,6 @@ providers:
     limit_scope: provider
     rpm: 1000
     tpm: 100000000
-    rpd: 1000000
 
 # Display names used when identity framing shows a model family.
 families:
