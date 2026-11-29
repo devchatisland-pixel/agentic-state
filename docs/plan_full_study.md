@@ -71,6 +71,8 @@ python scripts/local_queue.py --root "G:/EXPERIENCE IA" --p1p4 20261129-162522-b
 ```
 
 If it stops, the same command continues where it left off.
+It refuses to start where it finds no saved progress (a git worktree, for example) or while a local run is already
+working.
 
 **Cloud: one run per step for the models, alongside, within the daily caps.**
 

@@ -204,6 +204,51 @@ def test_quality_labels_use_the_screen_marks_without_waiting_or_removing():
     assert below(Fake(0, solo_ok=7)) == ["solo filter"]
 
 
+def test_local_queue_refuses_accidental_starts_without_creating_anything(tmp_path):
+    import datetime as dt
+    import importlib.util
+    import sqlite3
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("local_queue", root / "scripts" / "local_queue.py")
+    lq = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lq)
+    here = tmp_path / ".claude" / "worktrees" / "copy"
+    here.mkdir(parents=True)
+    text = (root / "config.yaml").read_text(encoding="utf-8")
+    (here / "config.yaml").write_text(text, encoding="utf-8")
+    now = dt.datetime(2026, 11, 29, 18, 0, tzinfo=dt.timezone.utc)
+    why = lambda p1p4=None, new=False: lq.why_not_start(lq.Queue(here, False), p1p4, new, now)  # noqa: E731
+    # a worktree: no local settings copy; the message points to the main checkout
+    assert "config_local.yaml does not exist" in why() and f'"{tmp_path}"' in why()
+    assert not (here / "data").exists()
+    (here / "data").mkdir()
+    (here / "data" / "config_local.yaml").write_text(text, encoding="utf-8")
+    assert "no saved local progress" in why()
+    assert why(new=True) is None                                  # a new study only when asked for
+    assert "not in" in why(p1p4="some-run")                       # saved or named runs must exist here
+    db = lq.Queue(here, False).db
+    conn = sqlite3.connect(db)
+    conn.executescript("CREATE TABLE runs(run_id TEXT, status TEXT, mock INTEGER);"
+                       "CREATE TABLE calls(run_id TEXT, created_at TEXT);")
+    conn.execute("INSERT INTO runs VALUES('r1', 'running', 0)")
+    conn.execute("INSERT INTO calls VALUES('r1', ?)", ((now - dt.timedelta(seconds=20)).isoformat(),))
+    conn.commit()
+    (here / "data" / "local_queue.json").write_text('{"p1p4": "r1"}')
+    assert "already working" in why()                             # also one started before the lock existed
+    conn.execute("UPDATE calls SET created_at = ?", ((now - dt.timedelta(minutes=5)).isoformat(),))
+    conn.commit()
+    assert why() is None                                          # a closed run resumes
+    conn.close()
+    lock = lq.only_one_copy(here / "data" / "local_queue.lock")
+    try:
+        lq.only_one_copy(here / "data" / "local_queue.lock")
+        raise AssertionError("a second copy was allowed")
+    except SystemExit:
+        pass
+    lock.close()
+
+
 def test_cloud_queue_moves_to_the_next_model_when_one_hits_its_limit(tmp_path):
     import importlib.util
     import sqlite3
