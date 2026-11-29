@@ -545,10 +545,11 @@ small local models with the larger models of the papers. Kept apart from the pos
 | `replic-quick` preset (~45 min, 3 models) added; its context set to 4096 with every layer on the GPU | The user found 6-7 hours too long. A first `replic-quick` run with a 6144 context (`20261128-134848`, stopped) ran llama3.2:3b 25% on the CPU, 40 s per discussion reply | Speed only; the stopped run is not analysed |
 | R-Z: a judge verdict whose prompt reached the context limit is not counted | Quick run `20261128-142520`: one gemma3:4b conversation gave a 4,067-token judge prompt with a 4,096 context (start of the transcript cut) | That conversation is left unjudged; rule written before reading its verdict's effect on the results |
 
-## 29 November 2026: fresh start, every earlier result discarded
+## 29 November 2026: every earlier result withdrawn; fresh start
 
-The user decided to run the experiment from scratch, without any earlier result. Removed: every run write-up
-(`docs/runs/`), every committed results folder (`results/`: cloud screen, cloud pilot, Bench R), the results tables
-of both READMEs, and the local run data. Kept: the code, the protocols, the pre-registration documents and this log,
-whose entries still say why each design choice was made; the figures they quote come from runs that no longer exist
-and are history, not results.
+The experiment restarts from scratch: every result from before this date is withdrawn (the protocol contains errors
+and is being revised) and must not be cited. Removed: every run write-up (`docs/runs/`), every committed results
+folder (`results/`: cloud screen, cloud pilot, Bench R), the results sections of both READMEs, and the local run data.
+Kept as history: the code, the protocols, the pre-registration documents and this log, whose entries still say why
+each design choice was made; the figures they quote come from withdrawn runs. Links to the removed write-ups were
+turned into plain text.

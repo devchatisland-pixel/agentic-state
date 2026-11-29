@@ -26,18 +26,14 @@ section 2.
 
 ## Résultats
 
-Aucun pour l'instant. Le 29 nov. 2026, tous les runs précédents (pilotes locaux, crible et pilote cloud,
-test confirmatoire, banc R) ont été écartés pour repartir de zéro. Les protocoles et le journal des décisions sont
-conservés ; les résultats apparaîtront ici après les nouveaux runs.
+Aucun résultat valable pour l'instant. Le protocole est en cours de refonte parce qu'il contient des erreurs : tous les
+résultats antérieurs au 29 novembre 2026 ont été retirés et ne doivent pas être cités. Les documents de protocole et le
+journal [`docs/DEVLOG.md`](docs/DEVLOG.md) sont conservés comme historique ; les chiffres qu'ils citent sont retirés
+eux aussi. Tous les documents : [`docs/README.md`](docs/README.md).
 
-La page de résultats montre une carte par postulat et les métriques des articles : exactitude par protocole, taux de
-conformité CR, taux de correction, taux d'indépendance IR (BenchForm), conformité selon la taille du groupe (Bellina
-et al.), effets d'identité (Soffer et al.), réponses publiques vs privées (Huang et al.), obéissance après relances
-(Pihlakas & Dagohoy), cartes de chaleur des bannissements, survie des colonies (Kaplan-Meier), et nos chiffres à côté
-des chiffres publiés. Deux pages l'accompagnent (en anglais) : **prompts.html**, tous les prompts envoyés pendant le
-run avec la réponse du modèle, relus dans la base, les mots que chaque manipulation change étant surlignés ; et
-**method.html**, un document qui explique toute l'expérience, le fonctionnement technique d'un appel, les contrôles
-de validité, les statistiques et l'historique du protocole.
+La page de résultats d'un run montre une carte par postulat et les métriques des articles (exactitude par protocole,
+taux de conformité, taux d'indépendance, taille du groupe, effets d'identité, réponses publiques et privées, survie des
+colonies), avec **prompts.html** (tous les prompts et réponses) et **method.html** (la méthode complète).
 
 ## Banc R : réplications de référence de trois études publiées
 
@@ -148,8 +144,7 @@ Chaque run écrit `results/<run_id>/` :
 - `report.md` et les fichiers CSV.
 
 Les données brutes (chaque prompt, réponse et graine) vont dans `data/arena.sqlite` et `data/jsonl/`, qui ne sont
-pas versionnés. Chaque run écrit ses pages et
-ses tableaux dans `results/<run_id>/`.
+pas versionnés.
 
 ## Organisation du dépôt
 
@@ -171,7 +166,7 @@ tests/
 
 Le comportement des modèles est ici du texte joué dans un rôle, pas une expérience vécue. Les modèles des offres
 gratuites peuvent changer sans prévenir : chaque appel enregistre l'identifiant exact du modèle et la date. Un effet
-trouvé dans une famille de modèles peut ne pas exister dans les autres. Aucun run n'a encore été fait depuis le redémarrage du 29 nov. 2026.
+trouvé dans une famille de modèles peut ne pas exister dans les autres. Il n'y a aucun résultat valide pour l'instant : tous les précédents sont retirés.
 
 ## Licence
 

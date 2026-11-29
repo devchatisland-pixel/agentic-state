@@ -24,11 +24,9 @@ section 2.
 
 ## Results
 
-None yet. On 29 Nov 2026 every earlier run (local pilots, the cloud screen and pilot, the confirmatory
-test, Bench R) was discarded so that the experiment starts from scratch. The protocols and the decision log are
-kept; results will appear here once new runs are made.
-
-Every decision taken after seeing data, in date order: [`docs/DEVLOG.md`](docs/DEVLOG.md). All the documents:
+No valid result at the moment. The protocol is being revised because it contains errors: every result from before
+29 November 2026 has been withdrawn and should not be cited. The protocol documents and the log
+[`docs/DEVLOG.md`](docs/DEVLOG.md) are kept as history; the numbers they quote are withdrawn too. All the documents:
 [`docs/README.md`](docs/README.md).
 
 ## How a trial works
@@ -147,8 +145,7 @@ Each run writes `results/<run_id>/`:
 - `method.html`: the whole method in one page; `prompts.html`: every prompt sent, with the reply;
 - `report.md` and the CSV files.
 
-Raw data (every prompt, reply and seed) go to `data/arena.sqlite` and `data/jsonl/`, which are not committed. Each run
-writes its pages and tables to `results/<run_id>/`.
+Raw data (every prompt, reply and seed) go to `data/arena.sqlite` and `data/jsonl/`, which are not committed.
 
 ## Repository
 
@@ -170,7 +167,7 @@ tests/
 
 Model behaviour here is text produced in a role, not lived experience. Free-tier API models can change without
 notice: every call records the exact model id and date. Effects found in one model family may not hold in others.
-No run has been made since the fresh start of 29 Nov 2026.
+There is no valid result at the moment: every earlier one is withdrawn.
 
 ## Licence
 

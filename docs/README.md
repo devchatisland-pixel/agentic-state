@@ -1,7 +1,9 @@
 # Documents
 
-Start with the [README](../README.en.md): it states the four postulates and what has been found. This page lists the
-rest, most useful first.
+Start with the [README](../README.en.md): it states the four postulates. This page lists the rest, most useful first.
+
+**Every result from before 29 November 2026 is withdrawn** (the protocol contains errors and is being revised). The
+files below are kept as history; do not cite the numbers they quote.
 
 ## Current protocol
 
