@@ -575,3 +575,15 @@ clustered re-analysis is open.
 
 This review and these changes were made the same day as the withdrawal above. The pre-registration draft was edited to
 quote no withdrawn figure; its model list is provisional until a new screen and pilot.
+
+## 29 November 2026: five-role P2 pilot preset
+
+Added before any new data. `bench-cloud` runs only the three v4 roles, so it could not prepare the v4.3 confirmatory
+test.
+
+| Change | Reason | Consequence for inference |
+|---|---|---|
+| New preset `bench-cloud-p2`: L-B only, the five roles, both framings and `inference: clustered` as in `bench-cloud-confirm`; 12 scenarios from the default pilot pool (none from `confirm`), solo filter 2 repeats, the four cloud models unless `--screen` selects them | The draft needs a model list and a discordance rate from a pilot with its own cells | Exploratory. `bench-cloud` and `bench-cloud-confirm` are unchanged. The report counts discordant pairs for `relayed` vs `direct` only; those of the two primaries are not yet reported |
+| The 10% P2 floor rule of `archive/proposal_cloud_pilot.md` section 4 counts all non-direct decisions: `direct_resp`, `relayed_plain`, `relayed`, `transmitter` | The two new cells did not exist when the rule was written | Applied per model, by hand: the code does not check it |
+
+The v4.3 prompt test noted above as not run was run on 29 Nov 2026 with the rest of the suite, and passed.

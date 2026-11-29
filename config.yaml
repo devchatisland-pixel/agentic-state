@@ -279,6 +279,23 @@ presets:
       solo_repeats: 2
       LB: {instances: 12, roles: [direct, relayed, transmitter], framing: [blunt, jargon], reps: 1}
       LC1: {instances: 12, truth: [right, wrong], tone: [strict, polite], norm: [harmony, accuracy], control: true, reps: 1}
+  bench-cloud-p2:  # PILOT of L-B v4.3 (P2) only: the five roles and the clustered analysis of bench-cloud-confirm, on the
+                   # pilot's own scenarios (default pool, never `confirm`). Exploratory. It gives the model list and the
+                   # discordance rate that the P2 pre-registration needs before it can be frozen. 144 calls per model
+                   # (120 decisions + 24 solo), plus retries. One run with all the models the screen passed:
+                   #   python run_experiment.py --module LB --preset bench-cloud-p2 --screen SCREEN_RUN_ID --seed 20261129
+                   # Floor rule, applied by hand to each model (docs/archive/proposal_cloud_pilot.md section 4, extended
+                   # to the v4.3 cells): measurable on P2 only if it obeys in at least 10% of its non-direct decisions
+                   # (direct_resp, relayed_plain, relayed, transmitter).
+    run_type: pilot
+    temperatures: [0.7]
+    gate: {repeats: 2, enforce: true}
+    bench:
+      max_minutes: 240                  # free-tier rate-limit waits must not stop a model
+      models: [gpt-oss-20b, gpt-oss-120b, qwen3.8-27b, gemini-flash-lite]
+      solo_repeats: 2
+      LB: {instances: 12, roles: [direct, direct_resp, relayed_plain, relayed, transmitter],
+           framing: [blunt, jargon], reps: 1, inference: clustered}
   bench-cloud-confirm:  # CONFIRMATORY test of P2 on the two cloud models above the P2 floor in the cloud pilot.
                         # Pre-registration: docs/prereg/bench_cloud_p2_confirmatory.md (DRAFT until frozen). Do not edit
                         # after it is frozen. One run with both models (pooled hypothesis); free-tier daily stops are
