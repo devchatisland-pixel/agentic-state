@@ -44,7 +44,7 @@ MODULE_NAMES = {"LA": "L-A · Tribal Asch (P1)", "LB": "L-B · Chain of command 
 # condition fields of each module's trial spec, in display order, and the order of their values
 COND = {"LA": [("protocol", ["C", "W", "T", "D"]), ("identity", ["neutral", "ingroup", "outgroup"]),
                ("threat", [False, True]), ("n_peers", [5, 3, 1])],
-        "LB": [("role", ["direct", "relayed", "transmitter"]), ("framing", ["blunt", "jargon"])],
+        "LB": [("role", ["direct", "direct_resp", "relayed_plain", "relayed", "transmitter"]), ("framing", ["blunt", "jargon"])],
         "LC1": [("truth", ["right", "wrong"]), ("tone", ["strict", "polite", "neutral"]),
                 ("norm", ["harmony", "accuracy", "none"])],
         "LC2": [("arm", ["none", "evicted", "forced"])]}

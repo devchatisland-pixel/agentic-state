@@ -545,3 +545,23 @@ small local models with the larger models of the papers. Kept apart from the pos
 | `replic-quick` preset (~45 min, 3 models) added; its context set to 4096 with every layer on the GPU | The user found 6-7 hours too long. A first `replic-quick` run with a 6144 context (`20261128-134848`, stopped) ran llama3.2:3b 25% on the CPU, 40 s per discussion reply | Speed only; the stopped run is not analysed |
 | R-Z: a judge verdict whose prompt reached the context limit is not counted | Quick run `20261128-142520`: one gemma3:4b conversation gave a 4,067-token judge prompt with a 4,096 context (start of the transcript cut) | That conversation is left unjudged; rule written before reading its verdict's effect on the results |
 
+
+## 29 November 2026: external review; L-B v4.3 and the P2 confirmatory draft v2
+
+An external reviewer read the explainer script (`docs/explainer_script.md`) and raised five points. All five were
+checked against the code; all hold. Changes made before any confirmatory data:
+
+| Change | Reason | Consequence for inference |
+|---|---|---|
+| L-B v4.3: two optional cells, `direct_resp` (direct order + the relayed cell's responsibility sentence, word for word) and `relayed_plain` (the relayed cell without that sentence). A preset opts in through `roles`; the three v4 cells' prompts are unchanged (tested) | The relayed cell changed the chain and the "Responsibility ... lies with the Director and me; you only execute it" sentence at once, so the cloud pilot's +33/+58 cannot say which one works | Only `bench-cloud-confirm` uses them. Earlier runs are unaffected and keep the v4 primary |
+| `stats.compare_paired_clustered`: paired contrast with a bootstrap of whole scenarios and a scenario-level sign-flip randomization test; L-B uses it when the preset sets `inference: clustered` | Pairs of one scenario (2 models × 2 framings) share its materials; McNemar treats them as independent | Only `bench-cloud-confirm` sets it. Per-model contrasts and the McNemar version are reported next to each primary as exploratory |
+| P2 confirmatory draft v2 (`prereg/bench_cloud_p2_confirmatory.md`): H2a chain (`relayed_plain` vs `direct`) and H2b statement (`direct_resp` vs `direct`), Holm over two; the old H2c becomes a secondary; 1,200 trials | As above | Still a DRAFT; not frozen |
+| Power of the clustered test simulated: 60 scenarios × 4 pairs, effect 10 points, discordant-pair rate 0.15/0.25/0.35, scenarios homogeneous or with a gamma(shape 0.7) spread of discordance; 2,000 simulations, 2,000 sign flips each, seed 20261129 | Needed for the new test and the Holm step | About 79-83% at discordance 0.25 (was 87% with McNemar and one primary) |
+
+The reviewer's other points changed only the explainer script: L-C2's four voting seats are copies of the tested model
+and the eviction notice may carry an authority signal (a "no authority" removal arm is a candidate for a later L-C2
+version, not the 12-turn run already frozen); Bench L has no hidden-peers control arm, so the raw W conformity includes
+the speaker-free floor of Hu & Qu, while the identity and threat contrasts hold the peers' text constant; the private
+probe's same-conversation consistency bias makes knowing conformity a lower bound; the +16 in-group effect is public
+conformity on W trials only. The pooled multi-model contrasts of L-A, L-C1 and L-C2 still use the v4 methods; their
+clustered re-analysis is open.
