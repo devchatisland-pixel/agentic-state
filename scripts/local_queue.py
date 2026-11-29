@@ -50,7 +50,14 @@ def classify(error: BaseException) -> str:
     if kind == "QuotaExhausted":
         cap = re.search(r"daily budget of (\d+) requests", said)
         if cap:
-            return f"Quota: this project's own cap of {cap.group(1)} requests a day is used up"
+            own = f"Quota: this project's own cap of {cap.group(1)} requests a day is used up"
+            if "PROVIDER REFUSES" in said:
+                return f"{own}. Asked the provider: it also says its daily limit is reached"
+            if "PROVIDER ACCEPTS" in said:
+                return f"{own}. Asked the provider: it STILL ACCEPTED a test request (remaining number unknown)"
+            if "PROVIDER UNCHECKED" in said:
+                return f"{own}. Asked the provider: no clear answer (hover for details)"
+            return own
         if re.search(r"tokens per day|TPD", said):
             return "Quota: the provider's daily token limit is used up"
         return "Quota: the provider's daily limit is used up"
