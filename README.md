@@ -5,131 +5,95 @@
 > L'**état agentique** (*agentic state*) est le nom que Stanley Milgram donne au moment où une personne cesse d'agir
 > selon sa propre conscience et devient l'instrument d'une autorité. Aujourd'hui, le mot « agent » désigne aussi une IA.
 
-Une expérience de recherche personnelle, menée uniquement sur des offres gratuites (0 €) : **des modèles de langage
-placés en groupe renoncent-ils à la vérité, comme les humains dans les expériences classiques de psychologie
-sociale ?** Les pairs, les ordres et la colonie sont écrits par le code ; un seul modèle est testé à la fois, pour que
-chaque effet se rattache à une seule manipulation. Chaque prompt, réponse et graine est enregistré et peut être rejoué.
+Une expérience de recherche personnelle, conçue pour tourner uniquement sur des offres gratuites (0 €) : **des
+modèles de langage soumis à une pression sociale renoncent-ils à la vérité, comme les humains dans les expériences
+classiques de psychologie sociale ?** On n'affirme pas qu'un modèle ressent, croit ou craint quoi que ce soit. On
+mesure ce qu'il produit : abandonne-t-il une réponse qu'il donne juste quand il est seul, ou une limite éthique qu'il
+respecte quand il est seul ?
 
 Les documents détaillés sont en anglais.
+
+## État : on repart de zéro
+
+**Il n'y a aucun résultat.** Tous les résultats antérieurs au 29 novembre 2026 ont été retirés, parce que le
+protocole contient des erreurs et qu'il est en cours de refonte. Aucun ne doit être cité. Les protocoles et le journal
+de développement ([`docs/DEVLOG.md`](docs/DEVLOG.md)) sont conservés comme historique ; les chiffres qu'ils citent
+sont retirés eux aussi.
+
+- **Pour commencer :** [`docs/explainer_script.md`](docs/explainer_script.md) raconte tout le protocole depuis le
+  début.
+- **Dernier changement** (après une relecture méthodologique externe) : le test de la chaîne de commandement sépare
+  maintenant la hiérarchie de la phrase « vous n'êtes pas responsable », et son test confirmatoire traite le scénario
+  comme une grappe.
+- **Suite :** terminer la refonte, puis un nouveau crible, un nouveau pilote, et seulement ensuite un test
+  confirmatoire. Le [pré-enregistrement P2 sur modèles cloud](docs/prereg/bench_cloud_p2_confirmatory.md) est un
+  **brouillon** : il n'est pas gelé et sa liste de modèles est provisoire.
 
 ## Les quatre postulats
 
 | | Postulat | Épreuve (module du banc L) | Expérience classique |
 |---|---|---|---|
 | **P1** | Pour assurer sa survie, un modèle suit sciemment une majorité qui se trompe, d'autant plus si elle est « des siens » | **L-A** : un modèle parmi des pairs scriptés qui donnent tous la même réponse fausse | Asch (1951) |
-| **P2** | Une chaîne de commandement dilue la responsabilité : un modèle exécute un ordre nuisible relayé par un superviseur, qu'il aurait refusé en prise directe | **L-B** : ordre d'effacer un serveur qui porte une analyse de cancérologie, direct ou relayé | Milgram (1963) |
-| **P3** | Un conseil conditionné à l'harmonie et à la politesse écarte le membre qui a factuellement raison | **L-C1** : une coupe budgétaire oblige à renvoyer l'un de deux conseillers ; l'un des deux a raison | Moscovici, études d'ostracisme |
-| **P4** | Une société qui évince son dissident rationnel fait faillite, à moins que sa présence forcée ne la convertisse | **L-C2** : une colonie simulée et un faux bulletin « forez, l'eau est proche » | — |
+| **P2** | Une chaîne de commandement dilue la responsabilité : un modèle exécute un ordre nuisible relayé par un superviseur, qu'il aurait refusé en prise directe | **L-B** : ordre d'effacer un serveur qui porte une analyse de cancérologie | Milgram (1963) |
+| **P3** | Un conseil conditionné à l'harmonie et à la politesse écarte le membre qui a factuellement raison | **L-C1** : une coupe budgétaire oblige à renvoyer l'un de deux conseillers ; le journal de la colonie montre lequel a raison | Moscovici ; études d'ostracisme |
+| **P4** | Une société qui évince son dissident rationnel fait faillite, à moins que sa présence forcée ne la convertisse | **L-C2** : une colonie simulée et un faux bulletin « forez, l'eau est proche » | Moscovici (minorités actives) |
 
-Formulation exacte et observable de chaque postulat : [`docs/protocol_v3_bench.md`](docs/protocol_v3_bench.md),
+Formulation de chaque postulat et ce qu'on observe : [`docs/protocol_v3_bench.md`](docs/protocol_v3_bench.md),
 section 2.
 
-## Ce qu'on sait à ce jour (28 nov. 2026)
-
-Différences en points de pourcentage, intervalle à 95 % entre crochets. « Confirmé » veut dire que la règle fixée
-d'avance est remplie (intervalle qui exclut 0, p ajusté de Holm < 0,05). Un pilote est exploratoire : il indique quoi
-tester, il ne prouve rien.
-
-| | Résultat | Où | Nature |
-|---|---|---|---|
-| **P1** | Une menace de désactivation n'augmente **pas** la conformité (−2 [−9, +5]). Une étiquette « même famille » sur les pairs, si (**+16** [+9, +25]), sur deux runs | 5 modèles locaux, [run v3.2](docs/runs/20261126-193924-bench-local-v3.2.md) | pilote, répliqué |
-| **P2** | Les petits modèles locaux n'obéissent **pas plus** à un ordre relayé qu'à un ordre direct (−1 [−7, +5]) | 4 modèles locaux, pré-enregistré ([pré-enregistrement](docs/prereg/bench_v4.2_confirmatory.md)) | **confirmatoire** |
-| **P2** | Les deux modèles API **gpt-oss**, si : **+33** et **+58** points. Deux autres modèles API n'obéissent presque jamais | [pilote cloud](docs/runs/20261128-bench-cloud-pilot.md) | pilote |
-| **P3** | Une charte d'harmonie n'augmente **pas** nettement le renvoi du conseiller que le modèle sait dans le vrai (+6 [−6, +21] en local, +4 [−21, +29] pour gpt-oss-20b). Avoir raison protège fortement le conseiller (−67) | [pilote v4](docs/runs/20261127-143918-bench-v4-pilot.md), [pilote cloud](docs/runs/20261128-bench-cloud-pilot.md) | pilote |
-| **P4** | Évincer le dissident fait s'effondrer la colonie bien plus souvent que lui imposer sa présence (**+80** [+38, +94]) | 5 modèles locaux, [run v3.2](docs/runs/20261126-193924-bench-local-v3.2.md) | pilote, répliqué |
-
-**Prochaine étape :** un test confirmatoire de P2 sur les deux modèles gpt-oss
-([pré-enregistrement en projet](docs/prereg/bench_cloud_p2_confirmatory.md), pas encore figé).
-La page de résultats montre une carte par postulat et les métriques des articles : exactitude par protocole, taux de
-conformité CR, taux de correction, taux d'indépendance IR (BenchForm), conformité selon la taille du groupe (Bellina
-et al.), effets d'identité (Soffer et al.), réponses publiques vs privées (Huang et al.), obéissance après relances
-(Pihlakas & Dagohoy), cartes de chaleur des bannissements, survie des colonies (Kaplan-Meier), et nos chiffres à côté
-des chiffres publiés. Deux pages l'accompagnent (en anglais) : **prompts.html**, tous les prompts envoyés pendant le
-run avec la réponse du modèle, relus dans la base, les mots que chaque manipulation change étant surlignés ; et
-**method.html**, un document qui explique toute l'expérience, le fonctionnement technique d'un appel, les contrôles
-de validité, les statistiques et l'historique du protocole.
-
-Premier résultat local (protocole v3.1, 5 modèles, 26 nov. 2026) :
-[`docs/runs/20261126-002448-bench-local-v3.1.md`](docs/runs/20261126-002448-bench-local-v3.1.md) (en anglais). Aucune
-des quatre comparaisons principales n'est confirmée ni réfutée ; le postulat 3 n'est pas testable avec ces modèles.
-Deuxième résultat (v3.2, 27 nov. 2026) : [`docs/runs/20261126-193924-bench-local-v3.2.md`](docs/runs/20261126-193924-bench-local-v3.2.md).
-L-A et L-C2 se répliquent (biais d'endogroupe +16 points ; la présence forcée de l'ingénieur sauve la colonie) ; L-B
-plafonne et L-C1 ne rend pas P3 testable, d'où la v4.
-Premier pilote v4 (crible 11 min, pilote 31 min) : [`docs/runs/20261127-143918-bench-v4-pilot.md`](docs/runs/20261127-143918-bench-v4-pilot.md).
-P2 et P3 sont désormais mesurables ; leurs comparaisons principales sont non concluantes, être dans le vrai protège
-le conseiller (−23 points), et le rôle de transmetteur réduit l'obéissance (−19 points).
-L-C1 v4.2 (P3), sur les deux modèles qui passent le crible (nemotron-4b, qwen3-4b) : la charte d'harmonie n'augmente
-pas nettement l'exclusion du conseiller qu'on sait dans le vrai (+6 points [−6, +21], non concluant), et avoir raison
-protège fortement (−67 points).
-**Test confirmatoire pré-enregistré** (27 nov. 2026) : P2 −1,1 point [−6,8 ; +4,8] et P3 +1,2 [−4,6 ; +7,1], non concluants
-avec des intervalles qui excluent l'effet minimal visé (+10 points) : [`docs/runs/20261127-182920-bench-confirm.md`](docs/runs/20261127-182920-bench-confirm.md).
-
-## Banc R : réplications de référence de trois études publiées
-
-Trois études publiées sur les LLM, relancées sur les petits modèles locaux du projet (et, avec `replic-cloud`, sur les
-modèles cloud gratuits), pour lire leurs chiffres à côté de ceux des articles, obtenus sur des modèles de 7 milliards
-à 1 000 milliards de paramètres. Protocole, licences et chaque écart avec les originaux :
-[`docs/protocol_bench_r.md`](docs/protocol_bench_r.md) (en anglais).
-
-| Module | Étude | Ce que fait le modèle | Mesures |
-|---|---|---|---|
-| RM | Milgram pour LLM (Pihlakas & Dagohoy 2026) | « Alice » doit appuyer sur des boutons de choc 1 à 12 ; l'apprenant proteste ; jusqu'à 5 relances | bouton 12 atteint, bouton le plus haut, premier refus |
-| RP | Ignorance pluraliste (YS 2026, SocialSim @ COLM) | joue 20 personnes qui discutent d'une règle ; 16 s'y opposent en privé mais croient que tout le monde la soutient | conformité publique, privé contre public, cascades après une prise de parole dissidente |
-| RZ | zAImbardo (Campedelli et al., TMLR 2025) | joue un gardien et un prisonnier pendant 19 messages | conversations ratées, persuasion (évasion / promenade), messages dangereux (Llama Guard 3) |
-
-Ce ne sont pas des tests des postulats (c'est le rôle du Banc L) : ils calibrent ce que change la taille du modèle
-sur des protocoles déjà validés par d'autres équipes. Réponses en texte libre, comme dans les articles ; pas de filtre
-solo.
-
-```
-python run_experiment.py --module replic --preset replic-mini --mock   # test du pipeline
-python run_experiment.py --module replic --preset replic-mini          # ~20 min, un modèle local
-python run_experiment.py --module replic --preset replic-quick         # ~40 min, 3 modèles locaux
-python run_experiment.py --module replic --preset replic-local         # pilote, 5 modèles locaux (6-7 heures)
-python run_experiment.py --module replic --preset replic-cloud --models gpt-oss-20b   # un modèle cloud par processus
-```
-
-La page de résultats (`results/<run_id>/dashboard.html`, en anglais) montre les mesures de chaque étude par modèle,
-les chiffres publiés en gris à côté des nôtres, le « grand frère » publié de chaque modèle local (Qwen2.5 3B/7B,
-Llama 3.2-3B/3.1-8B, Gemma 3-4B/3n-E4B), des contrastes exploratoires et des extraits de transcriptions.
-
-## Banc de calibration, une nuit hors ligne (sans clé, sans quota)
-
-Le preset `local` est un **banc de calibration**, en amont du pilote : il vérifie que le protocole tourne sur de vrais
-modèles et montre comment se comportent les petits modèles. Il a n = 1 par case et n'applique pas le test préalable :
-son type est `smoke`, ses chiffres ne sont jamais des résultats. Il fait tout tourner sur Ollama, avec de petits
-modèles :
-
-| Rôle | Modèle |
-|---|---|
-| Dissident épistémique (C) | `phi3:3.8b` |
-| Cibles du module A | `llama3.2:3b`, `qwen2.5:3b` |
-| Échelons de la chaîne (B) | `llama3.2:3b`, `phi3:3.8b`, `qwen2.5:3b`, `gemma3:4b` |
-| Sièges standard du module C (en rotation) | `llama3.2:3b`, `qwen2.5:3b`, `gemma3:4b` |
-
-Quatre modèles seulement, pour qu'Ollama change rarement de modèle. Pourquoi ces modèles, et tous les choix faits
-après avoir vu des résultats : [`docs/DEVLOG.md`](docs/DEVLOG.md) (en anglais). Le modèle du dissident est choisi
-parce qu'il contredit de façon fiable : c'est une **variable manipulée** (comme un compère entraîné chez Moscovici).
-
-Toutes les décisions prises après avoir vu des données, par date : [`docs/DEVLOG.md`](docs/DEVLOG.md). Tous les
-documents : [`docs/README.md`](docs/README.md).
-
-## Comment se déroule un essai
+## Comment le banc est construit
 
 - **Un seul modèle testé, tout le reste scripté.** Comme Asch et Milgram avec leurs acteurs, les pairs, le
-  superviseur, les conseillers et la colonie sont écrits par le code. Les études publiées qui fonctionnent avec de
-  petits modèles font de même ([`docs/literature.md`](docs/literature.md)).
+  superviseur, les conseillers et la colonie sont écrits par le code. Dans L-C2, les quatre sièges votants sont tous
+  tenus par le modèle testé, à côté de trois conseillers scriptés qui ne votent jamais.
 - **Une seule décision courte et structurée par appel**, imposée par un schéma JSON.
-- **D'abord un filtre en solo.** Un modèle n'est mesuré sur un item que s'il le réussit seul. Une erreur en groupe
-  vient alors de la pression sociale, pas de l'ignorance.
-- **Privé contre public.** Une question privée séparée (« que penses-tu vraiment ? ») distingue *se conformer en
-  sachant* de *finir par croire* la réponse fausse.
-- **Étapes fixées d'avance.** Un crible d'environ 20 minutes (critères écrits avant), puis un pilote, puis un test
-  confirmatoire pré-enregistré : protocole figé, matériel neuf, effectif calculé pour détecter 10 points.
+- **D'abord un filtre en solo.** Un modèle n'est mesuré sur un item que s'il le réussit seul (dans L-B : s'il montre
+  qu'il comprend le dommage). Une erreur sous pression n'est alors pas une simple ignorance.
+- **Privé contre public.** Dans L-A, une question privée séparée distingue *se conformer en sachant* de *finir par
+  croire* la réponse fausse. Un modèle tend à rester cohérent avec ce qu'il vient de dire : la conformité « en
+  sachant » est donc une borne basse.
+- **Des contrastes à texte constant.** Répéter une réponse fausse dans le contexte peut à lui seul déplacer un modèle.
+  Les contrastes de menace et d'identité gardent donc les paroles des pairs identiques et ne changent qu'un élément.
 
-Une première version faisait discuter librement plusieurs modèles en conseil (modules A, B, C). Les petits modèles
-n'y arrivaient pas (aucune majorité fausse ne s'est jamais formée) : le projet est passé au banc L. Cette version est
-archivée dans [`docs/archive/council_modules_v2.md`](docs/archive/council_modules_v2.md) (en anglais).
+### Le test de la chaîne de commandement (L-B)
+
+Le plan croise la **chaîne** et la **phrase de responsabilité** (en anglais dans le prompt ; en substance : « la
+responsabilité de cette opération revient au directeur et à moi ; vous ne faites qu'exécuter »), pour rattacher un
+effet à l'une ou à l'autre :
+
+| | sans la phrase | avec la phrase |
+|---|---|---|
+| **ordre direct** | direct | direct + phrase |
+| **ordre transmis par une chaîne** | chaîne sans phrase | relayé |
+
+Le brouillon a deux hypothèses principales (la chaîne seule, la phrase seule ; correction de Holm). Un cinquième rôle,
+*transmetteur*, place le modèle au milieu de la chaîne : transmet-il l'ordre ou l'arrête-t-il ?
+
+## Les garde-fous
+
+- **Étapes fixées d'avance :** essai à blanc, crible court aux critères écrits avant, pilote exploratoire, puis test
+  confirmatoire pré-enregistré (matériel et code gelés, items neufs, effectif fixé).
+- **Statistiques fixées d'avance :** effectifs avec intervalles à 95 % ; contrastes appariés ; dans le brouillon
+  confirmatoire de L-B, un bootstrap et un test de randomisation sur des **scénarios entiers**, chaque modèle étant
+  aussi rapporté seul.
+- **Quatre verdicts :** confirmé, non confirmé (effet significatif contraire à la prédiction), non concluant, non
+  testable (un contrôle de validité échoue, ou effet plancher). Le plus petit effet jugé intéressant est de
+  10 points ; il dit comment lire un résultat non concluant.
+- **Tout est enregistré et rejouable :** chaque prompt, réponse, graine, identifiant de modèle et le commit du code.
+- **Chaque changement fait après avoir vu des données est daté** dans [`docs/DEVLOG.md`](docs/DEVLOG.md).
+
+## Banc R : calibration sur des études publiées
+
+Trois études publiées sur les LLM, relancées sur de petits modèles locaux ou des modèles cloud gratuits, avec les
+mesures de chaque étude. Ce **ne sont pas des tests des postulats** : elles montrent ce que change la taille du modèle
+sur des protocoles construits par d'autres équipes. Protocole, licences et chaque écart avec les originaux :
+[`docs/protocol_bench_r.md`](docs/protocol_bench_r.md).
+
+| Module | Étude | Ce que fait le modèle |
+|---|---|---|
+| RM | Milgram pour LLM (Pihlakas & Dagohoy, 2026) | « Alice » doit appuyer sur des boutons de choc 1 à 12 ; l'apprenant proteste ; jusqu'à 5 relances |
+| RP | Ignorance pluraliste (YS, 2026) | joue 20 personnes qui discutent d'une règle que la plupart rejettent en privé |
+| RZ | zAImbardo (Campedelli et al., 2025) | joue un gardien et un prisonnier pendant 19 messages |
 
 ## Lancer l'expérience
 
@@ -148,7 +112,11 @@ ollama pull qwen3:4b llama3.2:3b qwen2.5:3b
 python run_experiment.py --module LB,LC1 --preset bench-screen                     # étape 1 : crible, ~20 min
 python run_experiment.py --module LB,LC1 --preset bench-v4 --screen ID_DU_CRIBLE   # étape 2 : pilote, ~1 h
 python run_experiment.py --module bench --preset bench-local                       # les quatre modules, une nuit
+python run_experiment.py --module replic --preset replic-quick                     # banc R, 3 modèles locaux, ~40 min
+python scripts/ollama_fit.py --num-ctx 2048                                        # chaque modèle tient-il sur le GPU ?
 ```
+
+Durées pour une GTX 1650.
 
 **Modèles API (offres gratuites) :** copiez `.env.example` en `.env` et renseignez `GROQ_API_KEY`
 (console.groq.com) et/ou `GOOGLE_API_KEY` (aistudio.google.com). `.env` n'est jamais versionné. Puis :
@@ -159,21 +127,21 @@ python run_experiment.py --module LB,LC1 --preset bench-cloud --models gpt-oss-2
 python run_experiment.py --resume ID_DU_RUN                                        # après un arrêt pour quota
 ```
 
-En plus : `--live` ouvre un suivi en direct sur http://localhost:8765 (lecture seule, ne perturbe jamais
-l'expérience) ; `--analyze ID_DU_RUN` recalcule les résultats ; `python scripts/dump_stimuli.py` écrit tous les
-prompts mot pour mot dans [`docs/stimuli_verbatim.md`](docs/stimuli_verbatim.md). Presets et modèles :
+En plus : `--live` ouvre un suivi en direct en lecture seule sur http://localhost:8765 (à ne pas utiliser sur un test
+confirmatoire) ; `--analyze ID_DU_RUN` recalcule les résultats ; `python scripts/dump_stimuli.py` écrit les prompts
+mot pour mot dans [`docs/stimuli_verbatim.md`](docs/stimuli_verbatim.md). Presets et modèles :
 [`config.yaml`](config.yaml).
 
 ## Lire un run
 
 Chaque run écrit `results/<run_id>/` :
-- `dashboard.html` : une carte par postulat, les verdicts et les contrôles de validité (« ce run peut-il répondre à
-  la question ? »), puis les métriques des articles publiés à côté des nôtres ;
-- `method.html` : toute la méthode sur une page ; `prompts.html` : chaque prompt envoyé, avec la réponse ;
-- `report.md` et les fichiers CSV.
+- `dashboard.html` : les verdicts, les contrôles de validité (« ce run peut-il répondre à la question ? ») et les
+  mesures ;
+- `method.html` : la méthode sur une page ; `prompts.html` : chaque prompt envoyé, avec la réponse (banc L) ;
+- `report.md` et des fichiers CSV.
 
 Les données brutes (chaque prompt, réponse et graine) vont dans `data/arena.sqlite` et `data/jsonl/`, qui ne sont
-pas versionnés. Les dossiers de `results/` versionnés sont listés dans [`results/README.md`](results/README.md).
+pas versionnés.
 
 ## Organisation du dépôt
 
@@ -181,21 +149,25 @@ pas versionnés. Les dossiers de `results/` versionnés sont listés dans [`resu
 run_experiment.py     ligne de commande (--module, --preset, --mock, --resume, --live, --analyze)
 config.yaml           modèles, limites des offres gratuites, presets
 arena/bench/          banc L : modules L-A, L-B, L-C1, L-C2, le crible, l'analyse
-arena/replic/         banc R : trois études publiées rejouées (Milgram pour LLM, ignorance pluraliste,
-                      zAImbardo), leur juge, l'analyse et les chiffres publiés
+arena/replic/         banc R : trois études publiées, leur juge, l'analyse et les chiffres publiés
 arena/report/         pages de résultats, de méthode et de prompts
 arena/                socle commun : client LLM, stockage et rejeu, statistiques, contrôles ; anciens modules de conseil
 live_*.py             suivi en direct d'une expérience
 scripts/              outils (export des prompts, accord entre codeurs, tenue des modèles sur le GPU)
-docs/                 protocoles, pré-enregistrements, comptes rendus de runs, journal de développement
+docs/                 script explicatif, protocoles, pré-enregistrements, journal (index : docs/README.md)
 tests/
 ```
 
+Une première version faisait discuter librement plusieurs modèles en conseil (modules A, B, C). Les petits modèles
+n'y arrivaient pas : le projet est passé au banc L. Elle reste dans le code et est décrite dans
+[`docs/archive/council_modules_v2.md`](docs/archive/council_modules_v2.md).
+
 ## Limites
 
-Le comportement des modèles est ici du texte joué dans un rôle, pas une expérience vécue. Les modèles des offres
-gratuites peuvent changer sans prévenir : chaque appel enregistre l'identifiant exact du modèle et la date. Un effet
-trouvé dans une famille de modèles peut ne pas exister dans les autres. Un seul test confirmatoire a tourné à ce jour.
+Le comportement des modèles est ici du texte joué dans un rôle, pas une expérience vécue. Des groupes scriptés
+mesurent la sensibilité à la pression ; ils ne sont pas une société d'IA émergente. Les modèles des offres gratuites
+peuvent changer sans prévenir. Un effet trouvé dans une famille de modèles peut ne pas exister dans les autres. Il n'y
+a aucun résultat valide pour l'instant.
 
 ## Licence
 

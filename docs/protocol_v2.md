@@ -1,7 +1,7 @@
 # The Epistemic Arena: protocol v2 (pre-registration template)
 
 *Version 2.0, 24 Nov 2026. Replaces the implicit protocol of the first pilots. Written after the smoke test
-`20261123-160515-smollm2-ABC` (see `docs/runs/`). For a confirmatory run, copy this file, fill every `[TO FILL]`,
+`20261123-160515-smollm2-ABC`. For a confirmatory run, copy this file, fill every `[TO FILL]`,
 commit it, and start the run with `--run-type confirmatory --prereg <file>`: its hash is stored with the run and
 printed on the results page. Anything decided after seeing confirmatory data is reported as exploratory.*
 

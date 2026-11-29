@@ -2,7 +2,7 @@
 
 *This document supersedes the L-B and L-C1 sections of [`protocol_v3_bench.md`](protocol_v3_bench.md). L-A, L-C2, the
 shared rules and the statistics of v3 still apply, except where this document changes them. The reasons, with the
-data behind them, are in [`runs/20261126-193924-bench-local-v3.2.md`](runs/20261126-193924-bench-local-v3.2.md) and
+data behind them, are in the write-up of `20261126-193924-bench-local-v3.2` (removed on 29 Nov 2026) and
 in `DEVLOG.md` (27 Nov 2026).*
 
 ## 1. Why v4

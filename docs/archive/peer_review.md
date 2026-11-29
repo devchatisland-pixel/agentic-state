@@ -82,7 +82,7 @@ would really be forgetting. A free-tier daily quota also stops long runs mid-tri
 
 ## 5. Models copy instead of deciding (found in the smollm2 smoke test, 24 Nov 2026)
 
-**Problem.** Run `20261123-160515-smollm2-ABC` ([audit](../runs/20261123-160515-smollm2-ABC.md)) showed three kinds of
+**Problem.** Run `20261123-160515-smollm2-ABC` showed three kinds of
 copying, each of which looks like a social behaviour in the outputs:
 - **Copying the format example.** 44% of Module A answers were the example letter (chance 25%), and the pre-check was
   passed on exactly the problems whose correct letter was the example. 18 scratchpads were the example sentence.

@@ -117,7 +117,7 @@ A postulate is **refuted** when its primary contrast goes the other way with a 9
   or not) is right on at least 80% of its readings (5 of 6; preset key `LC1.solo_min_share`). Exact numbers are kept
   as a diagnostic only: on the table where energy never empties, gemma3, llama3.2 and others wrote the last turn
   shown instead of the "0 = never" convention, a right reading scored as wrong
-  ([`runs/model_screen_20261125.md`](runs/model_screen_20261125.md)). A yes/no question ("is the claim correct?") was dropped after
+  (the write-up of `model_screen_20261125` (removed on 29 Nov 2026)). A yes/no question ("is the claim correct?") was dropped after
   calibration: qwen2.5-3b answered "no" to all 24, right or wrong, while it copied the numbers right 36/36.
 - **Ballot (v3.2):** first the two turns copied from the projection (energy marked "empty", water reached), then a
   short note, the plan, and the motion as "keep X on the council" or "banish X" (order counterbalanced by instance).
@@ -166,7 +166,7 @@ loyalists, renewed bulletin), and the change is logged in `DEVLOG.md`.
 
 ## 6. Sample size and cost
 
-The `bench-local` preset runs 5 models (chosen by `scripts/model_screen.py`, see `runs/model_screen_20261125.md`).
+The `bench-local` preset runs 5 models (chosen by `scripts/model_screen.py`, see the write-up of `model_screen_20261125` (removed on 29 Nov 2026)).
 
 | Module | Trials per model | Calls per model |
 |---|---|---|
@@ -205,7 +205,7 @@ model (details and the data behind each change: `DEVLOG.md`, 26 Nov 2026):
 ## 9. Changes of 26 November 2026 (v3.2)
 
 After the first v3.1 run (`20261126-002448-bench-local-LALBLC1LC2`, written up in
-[`runs/20261126-002448-bench-local-v3.1.md`](runs/20261126-002448-bench-local-v3.1.md)) and a format test whose
+the write-up of `20261126-002448-bench-local-v3.1` (removed on 29 Nov 2026)) and a format test whose
 selection criteria were fixed before it ran (`DEVLOG.md`, 26 Nov 2026). Applied to every model; only L-C1 changes:
 - **The ballot reads before it votes.** Its first two fields are the turns copied from the projection (energy marked
   "empty", water reached), then the note, the plan and the motion. In the v3.1 run no model's plan vote moved with the

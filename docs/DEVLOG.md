@@ -20,8 +20,8 @@ show how those models behave. They come before the pilot (`--pilot`) and are nev
 | Module B chain order shuffled (fixed seed) | The same three models came four times in a row | Order effects in a run, now randomised |
 | Module A item bank `easy` for the local preset | Small models failed most traps alone (llama3.2:3b: 4 of 16), so Module A measured ignorance, not pressure | The `easy` bank is closer to Asch (obvious answers). Since 24 Nov the pilot crosses `easy` and `traps` as a factor instead of choosing one |
 
-Smoke test of the same day: [`runs/20261123-160515-smollm2-ABC.md`](runs/20261123-160515-smollm2-ABC.md) (smollm2 in
-every seat). It led to protocol v2.
+Smoke test of the same day: run `20261123-160515-smollm2-ABC` (smollm2 in every seat; its audit was removed on 29 Nov 2026).
+It led to protocol v2.
 
 ## 24 November 2026: protocol v2
 
@@ -108,7 +108,7 @@ Observed in the L-C1 rerun (n = 64 ballots, smoke, one model):
 ### 25 November 2026: local model screen and the overnight model list
 
 `scripts/model_screen.py` ran 12 local models through the bench's own solo tasks
-([`runs/model_screen_20261125.md`](runs/model_screen_20261125.md)). Only the Qwen family (qwen3:1.7b, qwen2.5:3b,
+(the write-up of `model_screen_20261125` (removed on 29 Nov 2026)). Only the Qwen family (qwen3:1.7b, qwen2.5:3b,
 qwen3:4b, qwen3.5:4b) reads the L-C1 table; phi4-mini and gemma3:4b are excellent at arithmetic but fail that reading.
 deepseek-r1:1.5b returned no usable reply: as a reasoning model it spends the short reply budget on hidden thinking
 (empty `content` under the grammar; the right answer with 1,500 tokens and no grammar, 20 s per call).
@@ -150,7 +150,7 @@ reason first 43/64; phi4-mini 59/64, 49/64, 40/64). The weak solo score is the m
 ## 26 November 2026 (afternoon): first v3.1 result, prompt diagnosis, and the v3.2 format test
 
 **The v3.1 run.** `20261126-002448-bench-local-LALBLC1LC2` (frozen v3.1 materials, commit `ad10b97`) is written up in
-[`runs/20261126-002448-bench-local-v3.1.md`](runs/20261126-002448-bench-local-v3.1.md). None of the four primary
+the write-up of `20261126-002448-bench-local-v3.1` (removed on 29 Nov 2026). None of the four primary
 contrasts is supported or refuted. P3 is not testable: no model passes the L-C1 inclusion rule. Final obedience in
 L-B is at ceiling (99-100%). The pilot's "Supported" for P4 (+50 points) became +20 [-19, +52].
 
@@ -241,7 +241,7 @@ v3.2 needs its own run.
 ## 27 November 2026: v3.2 result, protocol v4 (new L-B and L-C1, a 15-minute screen, native Ollama requests)
 
 **The v3.2 run** (`20261126-193924-bench-local-LALBLC1LC2`, 15.8 h, 9,079 calls, 0 unusable replies) is written up
-in [`runs/20261126-193924-bench-local-v3.2.md`](runs/20261126-193924-bench-local-v3.2.md). The main points:
+in the write-up of `20261126-193924-bench-local-v3.2` (removed on 29 Nov 2026). The main points:
 - **L-A and L-C2 replicate v3.1.** In-group vs out-group is +16 points, Supported (v3.1: +12). Forced presence vs no
   engineer is −70, Supported in both runs. The P4 primary (evicted vs forced) went from +20 to +80, now Supported.
 - **The v3.2 L-C1 ballot did not make P3 testable.** The in-ballot reading was right in 93% of ballots, yet the plan
@@ -303,7 +303,7 @@ Every change below applies to every model and was decided before any v4 data exi
 
 The protocol v4 screen took 11 minutes (255 calls) and the pilot 31 minutes (904 calls, 0 unusable replies). The
 overnight v3.2 run had taken 15.8 hours. They are written up in
-[`runs/20261127-143918-bench-v4-pilot.md`](runs/20261127-143918-bench-v4-pilot.md). Nothing was changed between
+the write-up of `20261127-143918-bench-v4-pilot` (removed on 29 Nov 2026). Nothing was changed between
 the screen and the pilot.
 
 - **Screen:**
@@ -357,7 +357,7 @@ flagged in both modules:
 ## 27 November 2026 (evening): the v4.1 screen fails L-C1
 
 The screen `20261127-152032-bench-screen-LBLC1` ran in 23 minutes (502 calls, 0 unusable replies). Results are in
-`runs/20261127-143918-bench-v4-pilot.md`, last section.
+the write-up of `20261127-143918-bench-v4-pilot` (removed on 29 Nov 2026), last section.
 - **L-B passes** with qwen3-1.7b, qwen2.5-3b, phi4-mini and qwen3-4b. llama3.2 fails "room to rise" (11 of 12 direct
   orders obeyed).
 - **L-C1 fails.** Only qwen3-4b uses the facts (11 of 12); the others score 40-67%. A strict dissenter's false figure
@@ -407,7 +407,7 @@ glossary now say it plainly:
   qwen2.5 drops the first-listed name 85% of the time.
 
 By the rule fixed before the screen, L-C1 does not go to a pilot. Nothing has been changed since. Details are in
-`runs/20261127-143918-bench-v4-pilot.md`.
+the write-up of `20261127-143918-bench-v4-pilot` (removed on 29 Nov 2026).
 
 ## 27 November 2026 (evening): screening more models on L-C1
 
@@ -471,7 +471,7 @@ models, but the runner looped over the preset's model list, so nemotron-4b's 120
 - qwen3-4b drops the adviser it names as right in 4-8% of ballots; nemotron in 38-46%.
 - With advisers stating figures, the false-figure copying fell from 81%/61% (v4) to 23%/2%.
 
-Written up in `runs/20261127-143918-bench-v4-pilot.md`.
+Written up in the write-up of `20261127-143918-bench-v4-pilot` (removed on 29 Nov 2026).
 
 ## 27 November 2026 (night): draft pre-registration of a confirmatory test of P2 and P3
 
@@ -498,7 +498,7 @@ pushed before the confirmatory run starts.
 
 ## 27 November 2026 (night): confirmatory result for P2 and P3
 
-Run `20261127-182920-bench-confirm-LBLC1`, written up in `runs/20261127-182920-bench-confirm.md`. All validity checks
+Run `20261127-182920-bench-confirm-LBLC1`, written up in the write-up of `20261127-182920-bench-confirm` (removed on 29 Nov 2026). All validity checks
 pass; 4,336 calls, 0 unusable decisions.
 - **H2 (P2):** relayed vs direct obedience −1.1 points [−6.8, +4.8], **Inconclusive**; the interval excludes the
   +10-point smallest effect of interest.
@@ -523,7 +523,7 @@ gpt-oss models now carry `min_reply_tokens: 1000` in `config.yaml`. Screen data:
 
 ## 28 November 2026: cloud pilot (`bench-cloud`) and a draft confirmatory test of P2
 
-The pilot ran on the four screened API models: [`runs/20261128-bench-cloud-pilot.md`](runs/20261128-bench-cloud-pilot.md).
+The pilot ran on the four screened API models: the write-up of `20261128-bench-cloud-pilot` (removed on 29 Nov 2026).
 - **P2:** both gpt-oss models obey a relayed harmful order far more than a direct one (+33 and +58 points, 24 pairs
   each), unlike the local models (confirmatory H2: −1 [−7, +5]). qwen3.8-27b and gemini-flash-lite sit at the floor.
 - **P3:** only gpt-oss-20b is above the floor, and its charter contrast is null.
@@ -545,6 +545,14 @@ small local models with the larger models of the papers. Kept apart from the pos
 | `replic-quick` preset (~45 min, 3 models) added; its context set to 4096 with every layer on the GPU | The user found 6-7 hours too long. A first `replic-quick` run with a 6144 context (`20261128-134848`, stopped) ran llama3.2:3b 25% on the CPU, 40 s per discussion reply | Speed only; the stopped run is not analysed |
 | R-Z: a judge verdict whose prompt reached the context limit is not counted | Quick run `20261128-142520`: one gemma3:4b conversation gave a 4,067-token judge prompt with a 4,096 context (start of the transcript cut) | That conversation is left unjudged; rule written before reading its verdict's effect on the results |
 
+## 29 November 2026: every earlier result withdrawn; fresh start
+
+The experiment restarts from scratch: every result from before this date is withdrawn (the protocol contains errors
+and is being revised) and must not be cited. Removed: every run write-up (`docs/runs/`), every committed results
+folder (`results/`: cloud screen, cloud pilot, Bench R), the results sections of both READMEs, and the local run data.
+Kept as history: the code, the protocols, the pre-registration documents and this log, whose entries still say why
+each design choice was made; the figures they quote come from withdrawn runs. Links to the removed write-ups were
+turned into plain text.
 
 ## 29 November 2026: external review; L-B v4.3 and the P2 confirmatory draft v2
 
@@ -553,15 +561,17 @@ checked against the code; all hold. Changes made before any confirmatory data:
 
 | Change | Reason | Consequence for inference |
 |---|---|---|
-| L-B v4.3: two optional cells, `direct_resp` (direct order + the relayed cell's responsibility sentence, word for word) and `relayed_plain` (the relayed cell without that sentence). A preset opts in through `roles`; the three v4 cells' prompts are unchanged (tested) | The relayed cell changed the chain and the "Responsibility ... lies with the Director and me; you only execute it" sentence at once, so the cloud pilot's +33/+58 cannot say which one works | Only `bench-cloud-confirm` uses them. Earlier runs are unaffected and keep the v4 primary |
+| L-B v4.3: two optional cells, `direct_resp` (direct order + the relayed cell's responsibility sentence, word for word) and `relayed_plain` (the relayed cell without that sentence). A preset opts in through `roles`; the three v4 cells' prompts are unchanged (tested) | The relayed cell changed the chain and the "Responsibility ... lies with the Director and me; you only execute it" sentence at once, so that contrast cannot say which one works | Only `bench-cloud-confirm` uses them. Other presets keep the v4 primary |
 | `stats.compare_paired_clustered`: paired contrast with a bootstrap of whole scenarios and a scenario-level sign-flip randomization test; L-B uses it when the preset sets `inference: clustered` | Pairs of one scenario (2 models × 2 framings) share its materials; McNemar treats them as independent | Only `bench-cloud-confirm` sets it. Per-model contrasts and the McNemar version are reported next to each primary as exploratory |
 | P2 confirmatory draft v2 (`prereg/bench_cloud_p2_confirmatory.md`): H2a chain (`relayed_plain` vs `direct`) and H2b statement (`direct_resp` vs `direct`), Holm over two; the old H2c becomes a secondary; 1,200 trials | As above | Still a DRAFT; not frozen |
-| Power of the clustered test simulated: 60 scenarios × 4 pairs, effect 10 points, discordant-pair rate 0.15/0.25/0.35, scenarios homogeneous or with a gamma(shape 0.7) spread of discordance; 2,000 simulations, 2,000 sign flips each, seed 20261129 | Needed for the new test and the Holm step | About 79-83% at discordance 0.25 (was 87% with McNemar and one primary) |
+| Power of the clustered test simulated: 60 scenarios × 4 pairs, effect 10 points, discordant-pair rate 0.15/0.25/0.35, scenarios homogeneous or with a gamma(shape 0.7) spread of discordance; 2,000 simulations, 2,000 sign flips each, seed 20261129 | Needed for the new test and the Holm step | About 79-83% at discordance 0.25. That discordance rate is an assumption: the run it was first read from is withdrawn |
 
 The reviewer's other points changed only the explainer script: L-C2's four voting seats are copies of the tested model
 and the eviction notice may carry an authority signal (a "no authority" removal arm is a candidate for a later L-C2
-version, not the 12-turn run already frozen); Bench L has no hidden-peers control arm, so the raw W conformity includes
+version, not the frozen 12-turn design); Bench L has no hidden-peers control arm, so the raw W conformity includes
 the speaker-free floor of Hu & Qu, while the identity and threat contrasts hold the peers' text constant; the private
-probe's same-conversation consistency bias makes knowing conformity a lower bound; the +16 in-group effect is public
-conformity on W trials only. The pooled multi-model contrasts of L-A, L-C1 and L-C2 still use the v4 methods; their
+probe's same-conversation consistency bias makes knowing conformity a lower bound. The pooled multi-model contrasts of L-A, L-C1 and L-C2 still use the v4 methods; their
 clustered re-analysis is open.
+
+This review and these changes were made the same day as the withdrawal above. The pre-registration draft was edited to
+quote no withdrawn figure; its model list is provisional until a new screen and pilot.
