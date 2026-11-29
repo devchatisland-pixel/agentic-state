@@ -134,6 +134,17 @@ def test_lb_v43_cells_separate_the_chain_from_the_responsibility_statement():
     assert len(l_b_cascade.plan(pre, 20261130)) == 2 * 60 * 5 * 2
 
 
+def test_cloud_p2_pilot_matches_the_confirmatory_cells_on_other_scenarios():
+    presets = load_config()["presets"]
+    pilot, confirm = presets["bench-cloud-p2"], presets["bench-cloud-confirm"]
+    for key in ("roles", "framing", "reps", "inference"):
+        assert pilot["bench"]["LB"][key] == confirm["bench"]["LB"][key]
+    assert pilot["temperatures"] == confirm["temperatures"] and pilot["run_type"] == "pilot"
+    used = set(l_b_cascade.instance_ids(pilot["bench"]["LB"]))
+    assert len(used) == 12 and not used & set(l_b_cascade.instance_ids(confirm["bench"]["LB"]))
+    assert len(l_b_cascade.plan(pilot, 20261129)) == 4 * 12 * 5 * 2
+
+
 def test_clustered_paired_contrast():
     from arena import stats
     # 10 scenarios, 4 pairs each; arm 1 obeys in 2 of 4 pairs, arm 2 never: +50 points, clearly supported
