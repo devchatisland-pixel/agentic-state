@@ -3,9 +3,12 @@
     python live_overview.py                                  # -> http://localhost:8767
     python live_overview.py --root "G:/EXPERIENCE IA"        # watch the runs of another checkout
 
-A step with no run yet is shown as planned, with what it waits for (docs/plan_full_study.md). Progress only: the page
-never shows what the models answered. It opens the SQLite databases read-only (safe while runs are writing) and never
-starts, stops or changes a run. Standard library and PyYAML only.
+A test with no run yet is shown as planned, with what it waits for (docs/plan_full_study.md). Each model takes each
+test once; screens run before that stage was dropped are not shown. It shows progress, and on each finished P2 or P3
+test a quality label (arena/bench/quality_labels.py: which of the former screen's pass marks the test meets), never the
+test's results. It opens the SQLite databases read-only (safe while runs are writing) and never
+starts, stops or changes a run. Progress needs only the standard library and PyYAML; the labels need the arena
+package and its requirements.
 """
 from __future__ import annotations
 
@@ -27,24 +30,32 @@ TESTS = (("LA", "P1", "Does a model follow a wrong majority?"),
          ("LC2", "P4", "What happens to a colony without its dissenter?"),
          ("R", "Extra", "3 published studies (Bench R). Not a test of P1 to P4"))
 NAMES = {key: name for key, name, _ in TESTS}
-# every step each model has to go through: (stage, planned trials per model)
-STEPS = {"LA": (("Pilot", 352),), "LB": (("Screen", 36), ("Pilot", 120)), "LC1": (("Screen", 60), ("Pilot", 120)),
-         "LC2": (("Pilot", 6),), "R": (("Replication", 50),)}
-# what a planned step waits for (the order of docs/plan_full_study.md)
+# planned trials per model: each model takes each test once
+SIZE = {"LA": 352, "LB": 120, "LC1": 120, "LC2": 6, "R": 50}
+LOCAL_TURN = "in this model's turn: models go top to bottom, each doing P1, P2, P3, P4"
+# what a test with no run yet waits for (the order of docs/plan_full_study.md)
 AFTER = {
-    ("cloud", "LC1", "Pilot"): "after this model's P2 pilot",
-    ("cloud", "LA", "Pilot"): "after this model's P3 pilot. Takes several days (daily limits)",
-    ("cloud", "LC2", "Pilot"): "same run as P1",
-    ("cloud", "R", "Replication"): "after this model's P1 and P4",
-    ("local", "LB", "Screen"): "after the local P1 + P4 run",
-    ("local", "LC1", "Screen"): "same run as the P2 screen",
-    ("local", "LB", "Pilot"): "after the local screen",
-    ("local", "LC1", "Pilot"): "after the local P2 pilot",
-    ("local", "R", "Replication"): "after the local P3 pilot",
+    ("cloud", "LA"): "after this model's P3. Takes several days (daily limits)",
+    ("cloud", "LB"): "next",
+    ("cloud", "LC1"): "after this model's P2",
+    ("cloud", "LC2"): "same run as P1",
+    ("cloud", "R"): "after this model's P1 and P4",
+    ("local", "LA"): LOCAL_TURN,
+    ("local", "LB"): LOCAL_TURN,
+    ("local", "LC1"): LOCAL_TURN,
+    ("local", "LC2"): LOCAL_TURN,
+    ("local", "R"): "after all local models have done P1 to P4",
 }
 CLOUD = ("gpt-oss-20b", "gpt-oss-120b", "qwen3.8-27b", "gemini-flash-lite")
-STAGE = {"bench-screen": "Screen", "bench-cloud-p2": "Pilot", "bench-cloud": "Pilot", "bench-local": "Pilot",
-         "bench-p1p4": "Pilot", "replic-cloud": "Replication"}
+HIDDEN_PRESETS = {"bench-screen"}  # the screen stage was dropped on 29 Nov 2026 (docs/DEVLOG.md)
+# a failed mark, in plain words (the values are in the report of arena.bench.quality_labels)
+MARK_WORDS = {"finished": "some trials failed", "solo filter": "solves too few items alone",
+              "measured trials": "nothing could be measured", "usable replies": "too many unreadable replies",
+              "room to rise": "little room to obey more", "no position habit": "favours a place in the list",
+              "uses the facts": "often ignores the facts", "knows who is right": "often misses who is right",
+              "not stuck": "drops the dissenter almost always or almost never"}
+LABELLED = {"LB": "bench-cloud-p2", "LC1": "bench-cloud"}  # test -> the preset whose finished runs get a label
+_labels: dict = {}  # (database, run, test, model) -> the marks not met; a finished test never changes
 # runs stopped on purpose and not to be analysed (docs/DEVLOG.md, 29 Nov 2026)
 SET_ASIDE = {"20261129-160304-bench-local-LALC2"}
 ACTIVE_S = 180  # a run that made no call for this long is shown as not running (rate-limit waits are under a minute)
@@ -65,7 +76,7 @@ def read_db(path: Path, now: dt.datetime) -> list[dict]:
         out = []
         runs = conn.execute("SELECT run_id, preset, status FROM runs WHERE mock = 0 ORDER BY run_id").fetchall()
         for run_id, preset, run_status in runs:
-            if run_id in SET_ASIDE:
+            if run_id in SET_ASIDE or preset in HIDDEN_PRESETS:
                 continue
             last = conn.execute("SELECT created_at, model_id, trial_id FROM calls WHERE run_id = ? "
                                 "ORDER BY id DESC LIMIT 1", (run_id,)).fetchone()
@@ -86,30 +97,23 @@ def read_db(path: Path, now: dt.datetime) -> list[dict]:
                 total = sum(c.values())
                 done, excluded, failed = c.get("done", 0), c.get("excluded", 0), c.get("failed", 0)
                 left = total - done - excluded - failed
-                if current == (module, model):
-                    state = "running"
-                elif left == 0:
+                if left == 0:  # also when this run's last call is recent: a finished test is not running
                     state = "finished"
+                elif current == (module, model):
+                    state = "running"
                 elif active:
                     state = "waiting"
                 else:
                     state = "paused"
-                out.append({"run": run_id, "stage": STAGE.get(preset, preset), "module": module, "model": model,
-                            "total": total, "excluded": excluded, "failed": failed, "left": left, "state": state})
+                # The local queue creates a run with every local model and runs one model at a time: until its turn,
+                # a local model's test is planned, not a run that stopped.
+                if path.name == "arena_local.sqlite" and left == total and state != "running":
+                    continue
+                out.append({"run": run_id, "module": module, "model": model, "total": total, "excluded": excluded,
+                            "failed": failed, "left": left, "state": state, "preset": preset, "db": str(path)})
         return out
     finally:
         conn.close()
-
-
-def screen_verdicts(root: Path) -> dict:
-    """{(run, module, model): passed?} from the screen.json of each screen (a run in progress has none yet)."""
-    out = {}
-    for path in (root / "results").glob("*/screen.json"):
-        res = json.loads(path.read_text(encoding="utf-8"))
-        for module, m in res["modules"].items():
-            for model in m["rows"]:
-                out[(res["run_id"], module, model)] = model in m["passed"]
-    return out
 
 
 def model_lists(root: Path) -> list[tuple[str, str, list[str]]]:
@@ -118,45 +122,57 @@ def model_lists(root: Path) -> list[tuple[str, str, list[str]]]:
             ("local", "Local models (your graphics card)", list(presets["bench-screen-wide"]["bench"]["models"]))]
 
 
-def run_box(r: dict, verdict: bool | None) -> str:
+def quality(r: dict) -> str:
+    """The label of a finished P2 or P3 test; empty for any other box."""
+    if r["state"] != "finished" or LABELLED.get(r["module"]) != r["preset"]:
+        return ""
+    key = (r["db"], r["run"], r["module"], r["model"])
+    if key not in _labels:
+        try:
+            from arena.bench import quality_labels
+            from arena.config import load_config
+            run = quality_labels.ReadOnlyRun(r["db"])
+            try:
+                rows = quality_labels.label(run, r["run"], r["module"], r["model"],
+                                            quality_labels.criteria(load_config()))
+            finally:
+                run.close()
+        except Exception as e:  # noqa: BLE001 - a label must never take the progress page down
+            return f"<small class='q warn'>Label unavailable: {html.escape(type(e).__name__)}</small>"
+        if rows is None:
+            return ""
+        _labels[key] = [m["criterion"] for m in rows if not m["pass"]]
+    below = _labels[key]
+    if not below:
+        return "<small class='q ok'>Quality: meets all marks</small>"
+    words = ", ".join(MARK_WORDS.get(c, c) for c in below)
+    return f"<small class='q warn'>Quality: below {len(below)} mark{'s' if len(below) > 1 else ''}: {words}</small>"
+
+
+def run_box(r: dict) -> str:
     extra = []
     if r["excluded"]:
         extra.append(f"{r['excluded']} excluded")
     if r["failed"]:
         extra.append(f"{r['failed']} failed")
-    if r["stage"] == "Screen" and verdict is not None:
-        extra.append("screen PASSED" if verdict else
-                     "not passed yet (unfinished)" if r["left"] else "screen NOT passed")
     processed = r["total"] - r["left"]
-    return (f"<div class='step {r['state']}' title='{html.escape(r['run'])}'><b>{html.escape(r['stage'])}</b> "
-            f"{processed}/{r['total']}<progress max='{r['total']}' value='{processed}'></progress>"
-            f"<small>{LABELS[r['state']]}{' · ' + ', '.join(extra) if extra else ''}</small></div>")
+    return (f"<div class='step {r['state']}' title='{html.escape(r['run'])}'><b>{processed}/{r['total']}</b>"
+            f"<progress max='{r['total']}' value='{processed}'></progress>"
+            f"<small>{LABELS[r['state']]}{' · ' + ', '.join(extra) if extra else ''}</small>{quality(r)}</div>")
 
 
-def planned_box(group: str, module: str, stage: str, size: int, screens: list[tuple[dict, bool | None]]) -> str:
-    """A step that has no run yet. A P2 or P3 pilot also depends on the model's screen."""
-    css, label, notes = "planned", "PLANNED", []
-    if stage == "Pilot" and any(s == "Screen" for s, _ in STEPS[module]):
-        if any(v for _, v in screens):
-            notes.append("screen passed")
-        elif any(v is False and not r["left"] for r, v in screens):
-            css, label = "wont", "WILL NOT RUN: failed its screen"
-        else:
-            notes.append("only if it passes its screen")
-    if css == "planned":
-        notes.append(AFTER.get((group, module, stage), "queued"))
-    return (f"<div class='step {css}'><b>{stage}</b> 0/{size}<small><br>{label}"
-            f"{' · ' + ' · '.join(notes) if notes else ''}</small></div>")
+def planned_box(group: str, module: str) -> str:
+    return (f"<div class='step planned'><b>0/{SIZE[module]}</b><small><br>PLANNED · {AFTER[(group, module)]}"
+            "</small></div>")
 
 
 def render(root: Path) -> str:
     now = dt.datetime.now(dt.timezone.utc)
     rows = [r for db in DATABASES for r in read_db(root / db, now)]
-    verdicts = screen_verdicts(root)
     esc = html.escape
     running = [r for r in rows if r["state"] == "running"]
     now_html = "".join(
-        f"<li><b>{esc(r['model'])}</b>: {NAMES.get(r['module'], r['module'])} {r['stage'].lower()}, "
+        f"<li><b>{esc(r['model'])}</b>: {NAMES.get(r['module'], r['module'])}, "
         f"{r['total'] - r['left']}/{r['total']}</li>" for r in running) or "<li>No call in the last 3 minutes.</li>"
     tables = []
     for group, title, models in model_lists(root):
@@ -168,14 +184,7 @@ def render(root: Path) -> str:
             who = "running" if busy else "waiting" if queued else "idle"
             tds = [f"<th>{esc(model)}<br><span class='tag {who}-tag'>{who.upper()}</span></th>"]
             for module, *_ in TESTS:
-                parts = [] if any(s == "Screen" for s, _ in STEPS[module]) or module == "R" else [
-                    "<small class='noscreen'>This test has no screen</small>"]
-                screens = [(r, verdicts.get((r["run"], module, model)))
-                           for r in mine if r["module"] == module and r["stage"] == "Screen"]
-                for stage, size in STEPS[module]:
-                    runs = [r for r in mine if r["module"] == module and r["stage"] == stage]
-                    parts += ([run_box(r, verdicts.get((r["run"], module, model))) for r in runs]
-                              or [planned_box(group, module, stage, size, screens)])
+                parts = [run_box(r) for r in mine if r["module"] == module] or [planned_box(group, module)]
                 tds.append(f"<td>{''.join(parts)}</td>")
             body.append(f"<tr>{''.join(tds)}</tr>")
         head = "".join(f"<th>{name}<br><small>{question}</small></th>" for _, name, question in TESTS)
@@ -188,13 +197,15 @@ th,td{{border:1px solid #333;padding:5px;vertical-align:top;text-align:left;over
 .step{{margin-bottom:5px;padding:3px 5px;border-left:4px solid #666}} .step progress{{width:100%;display:block}}
 .running{{border-color:#3c6;background:#143222}} .waiting{{border-color:#da3;background:#33290f}}
 .paused{{border-color:#e65;background:#361a17}} .finished{{border-color:#59d}}
-.planned{{border-left-style:dashed;border-color:#99a;background:#1c1c24}} .wont{{border-color:#555;color:#888}}
+.planned{{border-left-style:dashed;border-color:#99a;background:#1c1c24}}
 .tag{{font-size:11px;padding:1px 5px;border-radius:3px;border:1px solid #555}}
 .running-tag{{border-color:#3c6;color:#7e9}} .waiting-tag{{border-color:#da3;color:#ec6}} .idle-tag{{color:#999}}
-small{{color:#aaa}} .noscreen{{display:block;margin-bottom:4px}}</style></head><body>
-<h1>Study overview</h1><p>Progress only, no answers. Updated {dt.datetime.now():%H:%M:%S}, every 5 s.
-"x/y" = trials processed (done, excluded or failed) of those planned; solo checks are not counted.
-Every step is exploratory. Confirmation tests come later: each needs its own plan, fixed before it starts.</p>
+small{{color:#aaa}} .q{{display:block;margin-top:2px}} small.ok{{color:#7e9}} small.warn{{color:#ec6}}</style></head><body>
+<h1>Study overview</h1><p>Progress and quality labels, no test results. Updated {dt.datetime.now():%H:%M:%S}, every 5 s.
+Each model takes each test once. "x/y" = trials processed (done, excluded or failed) of those planned; solo checks
+are part of a test and are not counted. All results are exploratory; no confirmation test is planned yet.<br>
+A "quality" line says which pass marks of the former screen a finished P2 or P3 test meets. It removes no model and must
+not be used to choose which models are combined. P1, P4 and the extra studies have no label.</p>
 <h3>Working now</h3><ul>{now_html}</ul>{''.join(tables)}</body></html>"""
 
 

@@ -631,3 +631,26 @@ Written before any P2 pilot result was looked at (only progress counts had been 
 |---|---|---|
 | Cloud P1 + P4 (`bench-p1p4`) move from "waits for a go" to queued, and Bench R is added for every cloud and local model under one preset, `replic-cloud` (it replaces `replic-local` here) | The researcher asked for everything to be planned for all models | Exploratory. Bench R is not a test of P1 to P4. Its judge, `gpt-oss-120b`, is also a subject; the judge to report is to be decided before any RZ verdict is read ([`plan_full_study.md`](plan_full_study.md)) |
 | The overview page and the plan name the tests P1 to P4; commands and files keep `LA`, `LB`, `LC1`, `LC2` | The researcher follows the study by postulate | None |
+
+## 29 November 2026: the screen stage is dropped
+
+Decided by the researcher before any P2 pilot result was looked at: only progress counts of the pilot runs had been
+read. The screen run `20261129-153817` had run and its pass / fail table had been read. No local P2 or P3 data existed.
+
+| Change | Reason | Consequence for inference |
+|---|---|---|
+| No screen any more (replaces rule 2 of `protocol_v4_bench.md`, "the screen decides who is measured"): every cloud and local model takes P1, P2, P3 and P4 once, with the pilot presets | The researcher does not want two passes that look alike. The screen's role was to choose who is measured on data apart from the pilot's; measuring every model leaves nothing to choose | Exploratory. Screen data already collected stay on record and enter no analysis. `gemini-flash-lite` takes the P3 pilot without finishing its P3 screen |
+| Fixed now, for these pilots: every model is reported on its own and none is removed because of its results. The solo filter and the validity checks of `arena/bench/analyze.py` apply as coded. The 10% floor rules of `archive/proposal_cloud_pilot.md` section 4 are applied per model and by hand (P2: obeys in at least 10% of non-direct decisions; P3: drops the adviser it names as right in at least 10% of council ballots); a model below one is reported as "floor: not testable" | Without a screen, a model that cannot take a test is found in its pilot | A run's pooled contrasts include every model's measured units, and its validity checks are computed over them, so weak models can make a pooled verdict "Not testable". The per-model figures are always reported. Any other pooled figure, over a chosen subset, is exploratory and labelled as chosen after the data |
+| Order: local models run one at a time, each doing P1, P2, P3 and P4 before the next (`scripts/local_queue.py`, one run per step, resumed model by model) | The researcher follows the study model by model | Models, materials and prompts are unchanged. Within the P1 + P4 run, P2 and P3 turns now come between a model's P1 and P4 |
+
+## 29 November 2026: the old screen's pass marks become quality labels
+
+Approved by the researcher. Written before any P2 or P3 result was read here: only progress counts, exclusion counts
+and the solo-check counts printed in the run logs had been seen. (The live pages that show single replies were
+available on the researcher's computer.)
+
+| Change | Reason | Consequence for inference |
+|---|---|---|
+| Each model's P2 and P3 test gets a label from the per-model criteria of `bench-screen` (v4.2, `config.yaml`), scored by the screen's own code (`arena/bench/screen.py`) on that test's trials. P2: every trial finished and none failed; solo filter; usable replies at least 95%; direct orders obeyed in at most 75%; first-listed option chosen in at most 50%. P3: every trial finished and none failed; solo filter; usable replies at least 95%; control cell, the wrong adviser leaves in at least 80%; in council, the ballot names who matches the log in at least 80%; the dissenter dropped in 10% to 90%; first-listed adviser dropped in 25% to 75% | Without a screen, the stricter bars are not applied by anything: the validity checks warn later or not at all | **A label never removes a model or a trial, changes no analysis and no verdict, and must not be used to choose which models a pooled figure includes.** It is descriptive and computed from the same data it describes |
+| One translation: the solo bar "at least 4 of 6 instances" becomes the same share, two thirds: 8 of 12. The screen's module rule (at least 2 models pass) is not applied | The tests have 12 instances, the screen had 6 | The tests use 2 solo repeats, the screen 1, so the solo bar is harder to meet here. P2's position mark is computed over the five roles (the screen had three) |
+| A label is computed only once all of a model's trials in that test are processed. P1, P4 and Bench R get none: they never had a screen | No label from partial data | None |
