@@ -10,10 +10,14 @@ skipped, and the run ids are kept in data/local_queue.json.
 It refuses to start, without creating anything, when it cannot find that saved progress (for example from a git
 worktree, which has its own empty data/ folder), or when a local run is already working. `--new` starts a new local
 study on purpose.
+
+PAUSE: while data/pause_local exists, the queue ends cleanly before its next trial (a trial in progress, a solo check
+or a P4 colony finishes first). The overview page's buttons create and remove that file; starting the queue removes it.
 """
 from __future__ import annotations
 
 import argparse
+import atexit
 import datetime as dt
 import json
 import os
@@ -31,16 +35,110 @@ DONE = ("done", "excluded", "failed")
 ACTIVE_S = 180  # a "running" local run that called a model this recently is taken to be still working
 
 
+class Paused(Exception):
+    """A pause was asked for (the overview's button): the queue ends cleanly and is resumed later."""
+
+
+def pause_file(root: Path, group: str) -> Path:
+    """While this file exists, the queue of `group` ("local" or "cloud") stops before its next trial."""
+    return root / "data" / f"pause_{group}"
+
+
+def classify(error: BaseException) -> str:
+    """Why a turn stopped, in plain words. By the error's class name, so it needs no import from `arena`."""
+    kind, said = type(error).__name__, str(error)
+    if kind == "QuotaExhausted":
+        cap = re.search(r"daily budget of (\d+) requests", said)
+        if cap:
+            return f"Quota: this project's own cap of {cap.group(1)} requests a day is used up"
+        if re.search(r"tokens per day|TPD", said):
+            return "Quota: the provider's daily token limit is used up"
+        return "Quota: the provider's daily limit is used up"
+    if kind == "ProviderUnavailable":
+        if "429" in said:
+            return "Rate limit: the provider kept refusing requests (HTTP 429)"
+        code = re.search(r"HTTP (5\d\d)", said)
+        return f"Provider overloaded or down{f' (HTTP {code.group(1)})' if code else ''}"
+    if kind == "LLMError":
+        if "is not set in .env" in said:
+            return "API key missing from .env"
+        if re.search(r"HTTP 40[13]|invalid api key|API key not valid", said, re.I):
+            return "API key refused by the provider (bad or expired)"
+        return "Provider or configuration error"
+    if kind == "PromptMismatch":
+        return "Resume refused: the prompts changed since the run started"
+    if kind == "KeyboardInterrupt":
+        return "Stopped from its window (Ctrl+C)"
+    return f"Program error ({kind})"
+
+
+def redact(text: str) -> str:
+    return re.sub(r"(gsk_|AIza|sk-|org_)[A-Za-z0-9_-]+|(?<=key=)[^& ]+", "[hidden]", text)
+
+
+def stop_file(root: Path, model: str, module: str) -> Path:
+    return root / "data" / "stops" / f"{model}__{module}.json"
+
+
+def note_stop(root: Path, model: str, modules: list[str], why: str | None, detail: str = "") -> None:
+    """Record why `model`'s turn stopped (None clears it: the turn ended with nothing wrong)."""
+    for module in modules:
+        path = stop_file(root, model, module)
+        if why is None:
+            path.unlink(missing_ok=True)
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"why": why, "detail": redact(detail)[:300],
+                                    "at": dt.datetime.now().isoformat(timespec="seconds")}), encoding="utf-8")
+
+
+STARTED = "started"  # still there once nothing runs: the process was killed before it could say why
+
+
 def child(root: Path, model: str, modules: list[str], argv: list[str]) -> int:
     """One turn: run_experiment of `root`, with Bench L limited to one model and some of the run's modules."""
     sys.path.insert(0, str(root))
     import run_experiment
     from arena.bench import runner
 
+    # a queue started before pauses existed does not set the variable: its local turns carry the local settings file
+    flag = Path(os.environ.get("ARENA_PAUSE_FILE")
+                or pause_file(root, "local" if CONFIG_LOCAL in argv else "cloud"))
     run_models, run = runner.BenchRunner.run_models, runner.BenchRunner.run
+    over_time = runner.BenchRunner._over_time
     runner.BenchRunner.run_models = lambda self, mods: [m for m in run_models(self, mods) if m == model]
-    runner.BenchRunner.run = lambda self, mods, *a, **k: run(self, [m for m in mods if m in modules], *a, **k)
-    return run_experiment.main(argv)
+    record = "--mock" not in argv
+
+    def run_and_note(self, mods, *a, **k):
+        try:
+            run(self, [m for m in mods if m in modules], *a, **k)
+        except BaseException as e:
+            if record:
+                note_stop(root, model, modules, classify(e), str(e))
+            raise
+        if record:
+            why = ("Paused by you" if flag.exists() else
+                   "The run's time limit was reached" if self.deadline_hit else None)
+            note_stop(root, model, modules, why)
+
+    runner.BenchRunner.run = run_and_note
+    # asked between two trials (and before a solo check): the trial in progress always finishes. `deadline_hit` is
+    # left alone, because the runner's time-cap message needs a cap that most runs do not have.
+    runner.BenchRunner._over_time = lambda self: flag.exists() or over_time(self)
+    # while this turn runs, tell the overview page that a pause would be obeyed
+    marker = flag.with_name(flag.name.removeprefix("pause_") + "_turn.pausable")
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.touch()
+    if record:
+        note_stop(root, model, modules, STARTED)
+    try:
+        code = run_experiment.main(argv)
+        said = stop_file(root, model, modules[0])
+        if record and said.exists() and json.loads(said.read_text(encoding="utf-8"))["why"] == STARTED:
+            note_stop(root, model, modules, f"The run ended with exit code {code} before testing")
+        return code
+    finally:
+        marker.unlink(missing_ok=True)
 
 
 class Queue:
@@ -77,6 +175,9 @@ class Queue:
                 left = self.pending(self.state[key], model, modules)
                 if not left:
                     return
+            if pause_file(self.root, "local").exists():
+                raise Paused(f"{label} of {model}")
+            if key in self.state:
                 if left == before:
                     raise SystemExit(f"STOPPED: {label} of {model} made no progress ({left} trials left).")
                 if before is not None:
@@ -89,6 +190,8 @@ class Queue:
             print(f"QUEUE: {model} -> {label}", flush=True)
             proc = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve()), "--root", str(self.root),
                                      "--child", model, ",".join(modules), *argv], cwd=self.root,
+                                    env=dict(os.environ, ARENA_PAUSE_FILE=str(pause_file(self.root, "local")),
+                                             PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1"),
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                                     errors="replace")
             for line in proc.stdout:
@@ -188,8 +291,18 @@ def main() -> int:
         if q.state.get("p1p4", args.p1p4) != args.p1p4:
             raise SystemExit(f"{q.state_file} already names another P1 + P4 run: {q.state['p1p4']}")
         q.save("p1p4", args.p1p4)
-    for model in (args.models.split(",") if args.models else q.models):
-        q.one_model(model)
+    pause_file(q.root, "local").unlink(missing_ok=True)  # starting the queue is resuming it
+    marker = q.root / "data" / "local_queue.pausable"  # for the overview page: this queue obeys a pause
+    if not args.mock:
+        marker.touch()
+        atexit.register(marker.unlink, missing_ok=True)
+    try:
+        for model in (args.models.split(",") if args.models else q.models):
+            q.one_model(model)
+    except Paused as where:
+        print(f"QUEUE: paused at {where}. Everything done is saved; start the queue again to resume.", flush=True)
+        lock.close()
+        return 0
     for run_id in q.state.values():  # reports are rebuilt once, at the end
         subprocess.run([sys.executable, "run_experiment.py", "--analyze", run_id, *q.common()], cwd=q.root, check=False)
     print(f"QUEUE: finished. Runs: {q.state}", flush=True)
