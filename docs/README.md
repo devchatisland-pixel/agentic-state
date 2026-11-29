@@ -9,6 +9,7 @@ files below are kept as history; do not cite the numbers they quote.
 
 | File | What it is |
 |---|---|
+| [`explainer_script.md`](explainer_script.md) | The whole experimental design told from scratch, with no results. Best place to start |
 | [`protocol_v4_bench.md`](protocol_v4_bench.md) | Bench L v4: the three stages (screen, pilot, confirmatory) and the current L-B and L-C1 |
 | [`protocol_v3_bench.md`](protocol_v3_bench.md) | Bench L v3: why a scripted bench, each postulate's observable, L-A and L-C2 |
 | [`protocol_v2.md`](protocol_v2.md) | General rules that still apply: run types, validity checks, the verdict rule |

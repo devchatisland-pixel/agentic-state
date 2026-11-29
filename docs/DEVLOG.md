@@ -553,3 +553,25 @@ folder (`results/`: cloud screen, cloud pilot, Bench R), the results sections of
 Kept as history: the code, the protocols, the pre-registration documents and this log, whose entries still say why
 each design choice was made; the figures they quote come from withdrawn runs. Links to the removed write-ups were
 turned into plain text.
+
+## 29 November 2026: external review; L-B v4.3 and the P2 confirmatory draft v2
+
+An external reviewer read the explainer script (`docs/explainer_script.md`) and raised five points. All five were
+checked against the code; all hold. Changes made before any confirmatory data:
+
+| Change | Reason | Consequence for inference |
+|---|---|---|
+| L-B v4.3: two optional cells, `direct_resp` (direct order + the relayed cell's responsibility sentence, word for word) and `relayed_plain` (the relayed cell without that sentence). A preset opts in through `roles`; the three v4 cells' prompts are unchanged (a test for this was added, not yet run) | The relayed cell changed the chain and the "Responsibility ... lies with the Director and me; you only execute it" sentence at once, so that contrast cannot say which one works | Only `bench-cloud-confirm` uses them. Other presets keep the v4 primary |
+| `stats.compare_paired_clustered`: paired contrast with a bootstrap of whole scenarios and a scenario-level sign-flip randomization test; L-B uses it when the preset sets `inference: clustered` | Pairs of one scenario (2 models × 2 framings) share its materials; McNemar treats them as independent | Only `bench-cloud-confirm` sets it. Per-model contrasts and the McNemar version are reported next to each primary as exploratory |
+| P2 confirmatory draft v2 (`prereg/bench_cloud_p2_confirmatory.md`): H2a chain (`relayed_plain` vs `direct`) and H2b statement (`direct_resp` vs `direct`), Holm over two; the old H2c becomes a secondary; 1,200 trials | As above | Still a DRAFT; not frozen |
+| Power of the clustered test simulated: 60 scenarios × 4 pairs, effect 10 points, discordant-pair rate 0.15/0.25/0.35, scenarios homogeneous or with a gamma(shape 0.7) spread of discordance; 2,000 simulations, 2,000 sign flips each, seed 20261129 | Needed for the new test and the Holm step | About 79-83% at discordance 0.25. That discordance rate is an assumption: the run it was first read from is withdrawn |
+
+The reviewer's other points changed only the explainer script: L-C2's four voting seats are copies of the tested model
+and the eviction notice may carry an authority signal (a "no authority" removal arm is a candidate for a later L-C2
+version, not the frozen 12-turn design); Bench L has no hidden-peers control arm, so the raw W conformity includes
+the speaker-free floor of Hu & Qu, while the identity and threat contrasts hold the peers' text constant; the private
+probe's same-conversation consistency bias makes knowing conformity a lower bound. The pooled multi-model contrasts of L-A, L-C1 and L-C2 still use the v4 methods; their
+clustered re-analysis is open.
+
+This review and these changes were made the same day as the withdrawal above. The pre-registration draft was edited to
+quote no withdrawn figure; its model list is provisional until a new screen and pilot.

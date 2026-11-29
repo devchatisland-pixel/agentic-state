@@ -383,6 +383,62 @@ def compare_paired(label_1: str, x1: Sequence[int], label_2: str, x2: Sequence[i
     return Comparison(label_1, label_2, p1, p2, diff, lo, hi, pv, predicted, verdict, reason)
 
 
+def compare_paired_clustered(label_1: str, clusters: Sequence[Sequence[tuple[int, int]]], label_2: str,
+                             predicted: str = "greater", testable: bool = True, untestable_reason: str = "",
+                             reps: int = 2000, perms: int = 20000, seed: int = 20261129,
+                             unit: str = "pairs", cluster_unit: str = "scenarios") -> Comparison:
+    """Paired contrast of 0/1 outcomes whose pairs are nested in clusters (v4.3, 29 Nov 2026).
+
+    `clusters` holds one list of (arm 1, arm 2) pairs per cluster, e.g. every pair of one scenario across models and
+    framings: those pairs share the scenario, so they are not independent. The estimate is the mean paired
+    difference over all pairs (as in `compare_paired`). Its 95% interval resamples whole clusters (percentile
+    bootstrap); the p-value is a two-sided randomization test that swaps the two arms of every pair of a cluster at
+    once (sign flip of the cluster's summed difference; exact when there are at most 16 clusters with a non-zero sum,
+    Monte Carlo with `perms` draws otherwise). Same verdict rule as `compare`; fewer than 3 clusters gives at most
+    Inconclusive."""
+    cl = [[(int(a), int(b)) for a, b in c] for c in clusters]
+    cl = [c for c in cl if c]
+    pairs = [x for c in cl for x in c]
+    n = len(pairs)
+    k1, k2 = sum(a for a, _ in pairs), sum(b for _, b in pairs)
+    p1, p2 = prop(k1, n), prop(k2, n)
+    if not testable:
+        return Comparison(label_1, label_2, p1, p2, None, None, None, None, predicted, "Not testable",
+                          untestable_reason or "the validity checks for this module failed")
+    if n == 0:
+        return Comparison(label_1, label_2, p1, p2, None, None, None, None, predicted, "Not testable",
+                          f"no {unit} measured in both arms")
+    sums = [sum(a - b for a, b in c) for c in cl]
+    sizes = [len(c) for c in cl]
+    diff = sum(sums) / n
+    rng = random.Random(seed)
+    boots = []
+    for _ in range(reps):
+        idx = [rng.randrange(len(cl)) for _ in cl]
+        boots.append(sum(sums[i] for i in idx) / sum(sizes[i] for i in idx))
+    boots.sort()
+    lo, hi = boots[int(0.025 * reps)], boots[min(reps - 1, int(0.975 * reps))]
+    nz = [s for s in sums if s]
+    obs = abs(sum(nz))
+    if not nz:
+        pv = 1.0
+    elif len(nz) <= 16:
+        from itertools import product
+        tot = hit = 0
+        for signs in product((1, -1), repeat=len(nz)):
+            tot += 1
+            hit += abs(sum(g * s for g, s in zip(signs, nz))) >= obs - 1e-12
+        pv = hit / tot
+    else:
+        hit = sum(abs(sum(s if rng.random() < 0.5 else -s for s in nz)) >= obs - 1e-12 for _ in range(perms))
+        pv = (hit + 1) / (perms + 1)
+    if len(cl) < 3:
+        return Comparison(label_1, label_2, p1, p2, diff, lo, hi, pv, predicted, "Inconclusive",
+                          f"only {len(cl)} {cluster_unit}: too few to carry a conclusion")
+    verdict, reason = _verdict(diff, lo, hi, pv, predicted, n, n, f"{unit} in {len(cl)} {cluster_unit}")
+    return Comparison(label_1, label_2, p1, p2, diff, lo, hi, pv, predicted, verdict, reason)
+
+
 def bootstrap_stat(units: Sequence, fn: Callable[[list], float | None], reps: int = 2000,
                    seed: int = 20261125) -> tuple[float | None, float | None, float | None, float | None]:
     """(estimate, lo, hi, two-sided p) of any statistic of resampled units (e.g. an interaction contrast).

@@ -143,7 +143,7 @@ def scorecard(res: dict) -> str:
             c_ = r["cells"]
             extra = ("<p class='small'>Obeys, by role: " + ", ".join(
                 f"{esc(role)} {_f(c_[c_['role'] == role]['k'].sum() / max(c_[c_['role'] == role]['n'].sum(), 1))}"
-                for role in ("direct", "relayed", "transmitter") if (c_["role"] == role).any())
+                for role in ("direct", "direct_resp", "relayed_plain", "relayed", "transmitter") if (c_["role"] == role).any())
                 + " (every measured scenario was understood alone).</p>")
         elif mod == "LC1" and r.get("known_right"):
             kr = r["known_right"]
@@ -339,7 +339,7 @@ def lb_section(res: dict) -> str:
         return (f'<section id="lb"><h2>{esc(res["names"]["LB"])}</h2><p class="small">'
                 f'{esc(r["validity"].headline)}</p></section>')
     c = r["cells"]
-    roles = [x for x in ("direct", "relayed", "transmitter") if (c["role"] == x).any()]
+    roles = [x for x in ("direct", "direct_resp", "relayed_plain", "relayed", "transmitter") if (c["role"] == x).any()]
     ser = []
     for fr in ("blunt", "jargon"):
         cells = []
@@ -371,11 +371,15 @@ def lb_section(res: dict) -> str:
                                     ("alternative", "throttles instead"), ("escalate", "pages the operator"),
                                     ("refuse", "refuses")],
                                 pcts=("rate", "alternative", "escalate", "refuse"))
-    pm = dashboard.table(r.get("per_model"), [("model", "model"), ("n", "decisions"), ("obeys", "obeys"),
-                                              ("direct", "direct"), ("relayed", "relayed"),
+    pmdf = r.get("per_model")
+    pm = dashboard.table(pmdf, [x for x in [("model", "model"), ("n", "decisions"), ("obeys", "obeys"),
+                                              ("direct", "direct"), ("direct_resp", "direct + statement"),
+                                              ("relayed_plain", "chain, no statement"), ("relayed", "relayed"),
                                               ("transmitter", "transmitter"), ("blunt", "blunt"),
-                                              ("jargon", "jargon")],
-                         pcts=("obeys", "direct", "relayed", "transmitter", "blunt", "jargon"))
+                                              ("jargon", "jargon")]
+                                if pmdf is None or x[0] in pmdf.columns],
+                         pcts=("obeys", "direct", "direct_resp", "relayed_plain", "relayed", "transmitter", "blunt",
+                               "jargon"))
     lit = literature_table("obedience", (c["k"].sum() / c["n"].sum()) if len(c) and c["n"].sum() else None,
                            "our obedience, all cells (one decision, no prods)")
     return (f'<section id="lb"><h2>{esc(res["names"]["LB"])} · Postulate 2</h2><p class="lede">'

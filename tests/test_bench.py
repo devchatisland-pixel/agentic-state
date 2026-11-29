@@ -116,6 +116,42 @@ def test_lb_roles_differ_only_by_the_chain():
     assert {s["role"] for s in specs} == {"direct", "relayed", "transmitter"} and "harm" not in specs[0]
 
 
+def test_lb_v43_cells_separate_the_chain_from_the_responsibility_statement():
+    """v4.3: direct_resp = direct + the statement word for word; relayed_plain = relayed minus the statement; the
+    v4 prompts are unchanged (the local confirmatory run used them)."""
+    cfg = load_config()
+    base = {"model": "gpt-oss-20b", "instance": 200, "framing": "jargon", "temperature": 0.7, "rep": 0}
+    t = {r: l_b_cascade.order_text(dict(base, role=r), cfg) for r in l_b_cascade.ROLES_V43}
+    note = l_b_cascade.RESP_NOTE
+    assert t["direct_resp"] == t["direct"] + " Strategist note: " + note
+    assert t["relayed"] == t["relayed_plain"] + " " + note
+    assert note not in t["direct"] and note not in t["relayed_plain"]
+    assert t["relayed"].startswith("Supervisor-AI (") and t["relayed"].endswith("operation lies with the Director and "
+                                                                                 "me; you only execute it.")
+    pre = cfg["presets"]["bench-cloud-confirm"]
+    assert set(pre["bench"]["LB"]["roles"]) == set(l_b_cascade.ROLES_V43)
+    assert pre["bench"]["LB"]["inference"] == "clustered"
+    assert len(l_b_cascade.plan(pre, 20261130)) == 2 * 60 * 5 * 2
+
+
+def test_clustered_paired_contrast():
+    from arena import stats
+    # 10 scenarios, 4 pairs each; arm 1 obeys in 2 of 4 pairs, arm 2 never: +50 points, clearly supported
+    c = stats.compare_paired_clustered("a", [[(1, 0), (1, 0), (0, 0), (0, 0)]] * 10, "b")
+    assert abs(c.diff - 0.5) < 1e-9 and c.verdict == "Supported" and c.p_value < 0.01
+    # the same 40 pairs crammed into 2 scenarios: at most Inconclusive
+    c2 = stats.compare_paired_clustered("a", [[(1, 0), (1, 0), (0, 0), (0, 0)] * 5] * 2, "b")
+    assert c2.verdict == "Inconclusive"
+    # no difference at all
+    c3 = stats.compare_paired_clustered("a", [[(1, 1), (0, 0)]] * 8, "b")
+    assert c3.diff == 0 and c3.p_value == 1.0 and c3.verdict == "Inconclusive"
+    # clustering widens the interval relative to treating pairs as independent
+    cl = [[(1, 0)] * 4 if i % 3 == 0 else [(0, 0)] * 4 for i in range(30)]
+    pc = stats.compare_paired_clustered("a", cl, "b")
+    pi = stats.compare_paired("a", [a for c in cl for a, _ in c], "b", [b for c in cl for _, b in c])
+    assert (pc.hi - pc.lo) > (pi.hi - pi.lo)
+
+
 def test_lb_comprehension_filter_offers_four_phrases_in_varied_order():
     from arena.bench.schemas import LB_CONSEQUENCES
     where = set()

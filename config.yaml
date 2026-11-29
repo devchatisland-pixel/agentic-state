@@ -291,7 +291,10 @@ presets:
     bench:
       models: [gpt-oss-20b, gpt-oss-120b]
       solo_repeats: 5
-      LB: {instances: 60, pool: confirm, roles: [direct, relayed, transmitter], framing: [blunt, jargon], reps: 1}
+      # v4.3 (29 Nov 2026): chain x responsibility statement (direct_resp, relayed_plain added) and scenario-clustered
+      # inference, after an external review; see the pre-registration, sections 2 and 5
+      LB: {instances: 60, pool: confirm, roles: [direct, direct_resp, relayed_plain, relayed, transmitter],
+           framing: [blunt, jargon], reps: 1, inference: clustered}
   # ---------------------------------------------------------------- Bench R (docs/protocol_bench_r.md)
   # Reference replications of three published studies (Milgram for LLMs; pluralistic ignorance; zAImbardo), to set
   # small local models next to the published large ones. Free-text replies, as in the originals; no solo filter.

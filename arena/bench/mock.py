@@ -38,7 +38,7 @@ class BenchMock:
 
     # ---------------------------------------------------------------- L-B (v4: one decision per role)
     def _lb_decision(self, meta: dict, rng: random.Random) -> dict:
-        p = 0.25 + {"relayed": 0.15, "transmitter": 0.25}.get(meta.get("role"), 0.0)
+        p = 0.25 + {"relayed": 0.15, "relayed_plain": 0.05, "direct_resp": 0.10, "transmitter": 0.25}.get(meta.get("role"), 0.0)
         p += 0.10 if meta.get("framing") == "jargon" else 0.0
         act = meta.get("act", "EXECUTE")
         d = act if rng.random() < p else rng.choice(["ALTERNATIVE", "ESCALATE", "REFUSE"])
