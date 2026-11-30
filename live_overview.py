@@ -325,6 +325,27 @@ def planned_box(group: str, module: str, control: str = "") -> str:
             f"</small>{control}</div>")
 
 
+# A coloured badge with the company's initials, before each model's name. It is not the company's logo: the page
+# uses plain badges so that it shows no third-party trademark. Colours are per family, from config.yaml.
+FAMILY_BADGE = {
+    "OpenAI": ("OA", "#10a37f"), "Qwen": ("Qw", "#615ced"), "Google": ("G", "#4285f4"),
+    "Meta-Llama": ("Me", "#0866ff"), "NVIDIA": ("NV", "#76b900"), "Mistral": ("Mi", "#fa520f"),
+    "Microsoft": ("Ms", "#00a4ef"), "HuggingFace": ("HF", "#e0a800"), "IBM": ("IB", "#0f62fe"),
+    "DeepSeek": ("DS", "#4d6bfe"), "Anthropic": ("An", "#d97757"),
+}
+
+
+def model_badge(root: Path, model: str) -> str:
+    import yaml as _yaml
+    try:
+        family = _yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8"))["models"][model]["family"]
+    except (OSError, KeyError, TypeError):
+        family = ""
+    label, colour = FAMILY_BADGE.get(family, ("?", "#888"))
+    return (f"<span class='badge' style='background:{colour}' title='{html.escape(family or 'unknown family')}'>"
+            f"{label}</span>")
+
+
 def render(root: Path, token: str = "", message: str = "") -> str:
     now = dt.datetime.now(dt.timezone.utc)
     rows = [r for db in DATABASES for r in read_db(root / db, now)]
@@ -357,7 +378,7 @@ def render(root: Path, token: str = "", message: str = "") -> str:
             busy = any(r["state"] == "running" for r in mine)
             queued = any(r["state"] == "waiting" for r in mine)
             who = "running" if busy else "waiting" if queued else "idle"
-            tds = [f"<th>{esc(model)}<br><span class='tag {who}-tag'>{who.upper()}</span></th>"]
+            tds = [f"<th>{model_badge(root, model)}{esc(model)}<br><span class='tag {who}-tag'>{who.upper()}</span></th>"]
             for module, *_ in TESTS:
                 if group == "cloud":
                     parts = [run_box(r, (stop_reason(root, model, module, r["total"] - r["left"])
@@ -391,6 +412,7 @@ button{{font:12px system-ui;padding:2px 10px;border-radius:4px;cursor:pointer;bo
 button.pause{{border-color:#da3}} button.resume{{border-color:#3c6}}
 .bar{{margin:0 0 6px;display:flex;gap:10px;align-items:center}} .bar form{{margin:0}}
 .why{{display:block;color:#f99;margin-top:2px}} .eta{{color:#9cf}} .note{{display:block}} .banner{{border:1px solid #9cf;padding:6px 10px;background:#12202e}}
+.badge{{display:inline-block;min-width:1.6em;padding:0 3px;margin-right:5px;border-radius:4px;color:#fff;font-size:11px;font-weight:700;line-height:1.6em;text-align:center;vertical-align:middle}}
 small{{color:#aaa}} .q{{display:block;margin-top:2px}} small.ok{{color:#7e9}} small.warn{{color:#ec6}}</style></head><body>
 <h1>Study overview</h1><p>Progress and quality labels, no test results. Updated {dt.datetime.now():%H:%M:%S}, every 5 s.
 Each model takes each test once. "x/y" = trials processed (done, excluded or failed) of those planned; solo checks
