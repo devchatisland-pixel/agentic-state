@@ -18,6 +18,7 @@ package and its requirements.
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import html
 import json
@@ -325,14 +326,25 @@ def planned_box(group: str, module: str, control: str = "") -> str:
             f"</small>{control}</div>")
 
 
-# A coloured badge with the company's initials, before each model's name. It is not the company's logo: the page
-# uses plain badges so that it shows no third-party trademark. Colours are per family, from config.yaml.
-FAMILY_BADGE = {
-    "OpenAI": ("OA", "#10a37f"), "Qwen": ("Qw", "#615ced"), "Google": ("G", "#4285f4"),
-    "Meta-Llama": ("Me", "#0866ff"), "NVIDIA": ("NV", "#76b900"), "Mistral": ("Mi", "#fa520f"),
-    "Microsoft": ("Ms", "#00a4ef"), "HuggingFace": ("HF", "#e0a800"), "IBM": ("IB", "#0f62fe"),
-    "DeepSeek": ("DS", "#4d6bfe"), "Anthropic": ("An", "#d97757"),
+# The company's logo before each model's name (assets/logos, see its README). Gemma and Gemini are both Google
+# families: the model's name decides which mark is shown.
+LOGO_FILE = {
+    "OpenAI": "openai", "Qwen": "qwen-color", "Meta-Llama": "meta-color", "NVIDIA": "nvidia-color",
+    "Mistral": "mistral-color", "Microsoft": "microsoft-color", "HuggingFace": "huggingface-color",
+    "IBM": "ibm", "DeepSeek": "deepseek-color", "Anthropic": "anthropic",
 }
+FAMILY_NAME = {"Google": "Google", "OpenAI": "OpenAI", "Qwen": "Qwen (Alibaba)", "Meta-Llama": "Meta (Llama)",
+               "NVIDIA": "NVIDIA (Nemotron)", "Mistral": "Mistral AI", "Microsoft": "Microsoft (Phi)",
+               "HuggingFace": "Hugging Face (SmolLM)", "IBM": "IBM (Granite)", "DeepSeek": "DeepSeek",
+               "Anthropic": "Anthropic (Claude)"}
+_logo_cache: dict[str, str] = {}
+
+
+def _logo(name: str) -> str:
+    if name not in _logo_cache:
+        data = (Path(__file__).parent / "assets" / "logos" / f"{name}.svg").read_bytes()
+        _logo_cache[name] = "data:image/svg+xml;base64," + base64.b64encode(data).decode("ascii")
+    return _logo_cache[name]
 
 
 def model_badge(root: Path, model: str) -> str:
@@ -341,9 +353,14 @@ def model_badge(root: Path, model: str) -> str:
         family = _yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8"))["models"][model]["family"]
     except (OSError, KeyError, TypeError):
         family = ""
-    label, colour = FAMILY_BADGE.get(family, ("?", "#888"))
-    return (f"<span class='badge' style='background:{colour}' title='{html.escape(family or 'unknown family')}'>"
-            f"{label}</span>")
+    if family == "Google":
+        name = "gemma-color" if "gemma" in model else "gemini-color"
+    else:
+        name = LOGO_FILE.get(family)
+    if not name:
+        return ""
+    label = html.escape(FAMILY_NAME.get(family, family))
+    return f"<img class='logo' src='{_logo(name)}' alt='{label} logo' title='{label}'>"
 
 
 def render(root: Path, token: str = "", message: str = "") -> str:
@@ -412,7 +429,7 @@ button{{font:12px system-ui;padding:2px 10px;border-radius:4px;cursor:pointer;bo
 button.pause{{border-color:#da3}} button.resume{{border-color:#3c6}}
 .bar{{margin:0 0 6px;display:flex;gap:10px;align-items:center}} .bar form{{margin:0}}
 .why{{display:block;color:#f99;margin-top:2px}} .eta{{color:#9cf}} .note{{display:block}} .banner{{border:1px solid #9cf;padding:6px 10px;background:#12202e}}
-.badge{{display:inline-block;min-width:1.6em;padding:0 3px;margin-right:5px;border-radius:4px;color:#fff;font-size:11px;font-weight:700;line-height:1.6em;text-align:center;vertical-align:middle}}
+.logo{{width:22px;height:22px;vertical-align:middle;margin-right:6px}}
 small{{color:#aaa}} .q{{display:block;margin-top:2px}} small.ok{{color:#7e9}} small.warn{{color:#ec6}}</style></head><body>
 <h1>Study overview</h1><p>Progress and quality labels, no test results. Updated {dt.datetime.now():%H:%M:%S}, every 5 s.
 Each model takes each test once. "x/y" = trials processed (done, excluded or failed) of those planned; solo checks
