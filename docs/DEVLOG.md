@@ -690,3 +690,12 @@ check still passed with these, so the NVIDIA endpoint accepted `reasoning_budget
 `seed: 42` replaces the per-call seed of the run for this model only: every call gets seed 42. The researcher chose it;
 it is recorded here because the plan says seeds come from the run. The reasoning budget (16384) is larger than the reply
 cap (8192); whether the cap counts the reasoning is not checked.
+
+### Nemotron's reply cap did not apply in P2 (30 November 2026)
+
+Bench L asks for a short reply at each step, and only a model's `min_reply_tokens` raises that budget. Nemotron's floor
+was 1000, so the researcher's 8192 never applied: its first two P2 decision replies used exactly 1000 tokens, were empty,
+and their saved reasoning stops partway. Seen after reading those outputs. Fix: `min_reply_tokens: 8192`. Its P2 run
+(`20261130-033616-bench-cloud-p2-LB`) was stopped in its first trial; no trial had finished. The two replies are kept in
+`calls` with `#cap1000` added to their `run_id` and `trial_id`, so they are neither reused nor analysed. The 24 solo
+checks are kept: all gave an answer, the longest at 842 tokens. The retry loop still logs nothing while it waits.

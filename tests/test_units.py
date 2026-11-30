@@ -246,3 +246,11 @@ def test_no_daily_limit_of_our_own_only_the_provider_can_say_quota(monkeypatch):
     with pytest.raises(QuotaExhausted, match="daily quota reached"):
         ask()
     assert len(sent) == 2
+
+
+def test_nemotron_reply_cap_holds_in_the_short_bench_steps():
+    """Bench L asks for ~80 tokens a step; only min_reply_tokens raises that, not max_tokens (30 Nov 2026: Nemotron's
+    decisions came back empty at a floor of 1000)."""
+    from arena.config import load_config
+    m = load_config()["models"]["nemotron-lightning"]
+    assert m["min_reply_tokens"] == m["max_tokens"] == 8192
