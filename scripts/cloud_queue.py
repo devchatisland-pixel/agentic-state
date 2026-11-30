@@ -181,7 +181,9 @@ def one_model(root: Path, db: Path, model: str, mock: bool, turn=None, steps=STE
                     continue
             before = left if run_id else None
             argv = (["--resume", run_id] if run_id else
-                    ["--module", ",".join(modules), "--preset", preset, "--models", ",".join(MODELS), "--seed", SEED])
+                    ["--module", ",".join(modules), "--preset", preset, "--models", model, "--seed", SEED])
+            # a new run holds THIS model only: a run with every model made the other models' trials look new, so their
+            # finished tests were run again (30 Nov 2026: P2, P3 and P1 of four models duplicated)
             argv += ["--no-analyze"] + (["--mock"] if mock else [])
             print(f"CLOUD: {model} -> {name} ({left} trials left)", flush=True)
             if creating is None:
