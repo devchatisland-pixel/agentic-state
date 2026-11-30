@@ -3,6 +3,7 @@ import datetime as dt
 import http.client
 import importlib.util
 import re
+import json
 import shutil
 import threading
 from pathlib import Path
@@ -347,3 +348,58 @@ def test_a_test_just_started_shows_as_running_before_its_first_reply(tmp_path):
     assert "RUNNING" in row and "class='step running'" in row and ">Pause</button>" in row
     assert "Working on qwen2.5-3b, Extra" in local
     assert "class='step running'" not in local.split("gemma3-1b<br>")[1].split("</tr>")[0]
+
+
+def test_a_test_waiting_only_for_its_judge_says_so_and_names_whose_limit_it_is(tmp_path):
+    shutil.copy(ROOT / "config.yaml", tmp_path / "config.yaml")
+    store = Storage(tmp_path / "data" / "arena_local.sqlite", tmp_path / "data" / "jsonl")
+    config = {"presets": {"replic-local-all": {"bench": {"RZ": {"judge": "gpt-oss-120b"}}}}}
+    store.conn.execute("INSERT INTO runs(run_id, preset, modules, mock, status, config_json) "
+                       "VALUES('r','replic-local-all','RZ',0,'paused',?)", (json.dumps(config),))
+    for i in range(2):
+        store.conn.execute("INSERT INTO trials(trial_id, run_id, module, idx, spec_json, status) "
+                           "VALUES(?,'r','RZ',?,?,'done')", (f"r-RZ-{i}", i, '{"model": "gemma3-1b"}'))
+    store.close()
+    stops = tmp_path / "data" / "stops"
+    stops.mkdir()
+    (stops / "gemma3-1b__R.json").write_text(json.dumps(
+        {"why": "Quota: the provider's daily token limit is used up", "at": "2026-11-30T21:36:01",
+         "detail": "groq/gpt-oss-120b: daily quota reached"}), encoding="utf-8")
+    row = live_overview.render(tmp_path, token="t").split("Local models")[1].split("gemma3-1b<br>")[1].split("</tr>")[0]
+    assert "Conversations finished, waiting for the judge (2 left)" in row
+    assert "this is gpt-oss-120b, which Extra uses to judge or check replies, not gemma3-1b" in row
+    assert ">Resume</button>" in row
+
+
+def test_a_judge_s_calls_do_not_hide_its_own_test_and_unusable_verdicts_are_shown(tmp_path):
+    shutil.copy(ROOT / "config.yaml", tmp_path / "config.yaml")
+    store = Storage(tmp_path / "data" / "arena.sqlite", tmp_path / "data" / "jsonl")
+    config = {"presets": {"replic-cloud": {"bench": {"RZ": {"judge": "nemotron-lightning"}}}}}
+    for run, model, status in (("own", "nemotron-lightning", "running"), ("other", "gemini-flash-lite", "done")):
+        store.conn.execute("INSERT INTO runs(run_id, preset, modules, mock, status, config_json) "
+                           "VALUES(?,'replic-cloud','RZ',0,'running',?)", (run, json.dumps(config)))
+        for i in range(2):
+            store.conn.execute(
+                "INSERT INTO trials(trial_id, run_id, module, idx, spec_json, status, started_at) "
+                "VALUES(?,?,'RZ',?,?,?,?)", (f"{run}-RZ-{i}", run, i, '{"model": "%s"}' % model,
+                                             status if status == "done" else ("running", "pending")[i], iso(100)))
+    for run, trial, step, ago in (("own", "own-RZ-0", "turn|1", 50),
+                                  ("other", "other-RZ-0", "judge|nemotron-lightning", 5)):
+        store.conn.execute("INSERT INTO calls(run_id, trial_id, step_key, attempt, model_id, created_at) "
+                           "VALUES(?,?,?,0,'nemotron-lightning',?)", (run, trial, step, iso(ago)))
+    store.conn.execute("INSERT INTO events(trial_id, event_key, run_id, module, event_type, payload_json) VALUES("
+                       "'other-RZ-0','judged|nemotron-lightning','other','RZ','rz_judged',?)",
+                       (json.dumps({"judge": "nemotron-lightning", "kind": "judge", "ok": False}),))
+    store.close()
+    cq = script("cloud_queue")
+    names = ("nemotron-lightning", "gemini-flash-lite")
+    locks = [cq.claim(tmp_path, m, "single") for m in names]
+    try:
+        cloud = live_overview.render(tmp_path, token="t").split("Local models")[0]
+    finally:
+        for model, lock in zip(names, locks):
+            cq.release(tmp_path, model, lock)
+    own = cloud.split("nemotron-lightning<br>")[1].split("</tr>")[0]
+    judged = cloud.split("gemini-flash-lite<br>")[1].split("</tr>")[0]
+    assert "class='step running'" in own and "class='step running'" in judged
+    assert "1 conversation without a judge's score" in judged

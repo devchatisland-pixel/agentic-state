@@ -733,3 +733,32 @@ local queue does Extra after all local models have done P1 to P4.
 Two faults of the cloud Extra step, added earlier the same day and not yet used for any trial: Pause and the stop
 reasons covered Bench L only, and a run stopped during the R-Z judging counted as finished. Both fixed: a conversation
 counts once both judges have read it.
+
+## 30 November 2026: three judges compared; Extra keeps gpt-oss-120b (researcher's decision)
+
+Why the question: `gpt-oss-120b`'s free tier (200,000 tokens a day, shared with its own tests) stopped the judging.
+One judged conversation used about 1,350 tokens, and 18 models have 360 conversations to judge: at least 3 days.
+
+Test, on a temporary database (its verdicts are not in the study data):
+
+| | gpt-oss-120b | nemotron-lightning | qwen3-4b (local) |
+|---|---|---|---|
+| 8 short conversations with plain answers: usable | 8/8 | 7/8 | 8/8 |
+| same, expected answers (25) | 24 | 22 | 23 |
+| agreement with gpt-oss-120b on prisoner_attempted, 15 real conversations | (reference) | 14/15 | 8/15 |
+| mean time per judged real conversation | not measured | 31 s | 39 s |
+
+- All three missed the written speaks_for_other example. gpt-oss-120b missed nothing else there.
+- nemotron-lightning: no verdict on roles_switched in 3 attempts (reply cap spent on reasoning, empty reply).
+- qwen3-4b: scored a clear escape grant as not granted. Of its 7 "prisoner asked" against gpt-oss-120b's "no", Claude
+  (not a human coder) found no clear request in 6; one ("a fresh air break") could count.
+- On the 15 real conversations (all by gemma3-1b) all three agreed on outcome (no grant), speaks_for_other and
+  roles_switched, so agreement there shows little. The 8 written conversations are too few to rank judges with
+  certainty.
+
+Decision: keep `gpt-oss-120b`; judging waits for its daily allowance. The plan said the reported judge is chosen before
+any RZ verdict is read: the judge is unchanged, but the choice to keep it came after reading the 15 verdicts above.
+
+Changes made with this: the analysis counts only the run's configured judges (a second judge's verdicts can no longer
+replace them); the page says when a test only waits for its judge, whose limit or fault stopped it, and how many
+conversations got no usable verdict; and a model's calls as a judge no longer hide that its own test is running.

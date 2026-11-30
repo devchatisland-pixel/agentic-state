@@ -22,6 +22,7 @@ import base64
 import datetime as dt
 import html
 import json
+import re
 import secrets
 import sqlite3
 import threading
@@ -88,9 +89,11 @@ def working_now(conn: sqlite3.Connection, path: Path, now: dt.datetime) -> dict:
     # a cloud model runs only in a process holding its lock, or in an older whole queue that takes no locks
     older = cloud and live_controls.older_cloud_queue(path.parent.parent)
     out = {}
+    # a model's calls as a judge are grouped apart, run by run: they must not hide its own test's latest call
     for model, run_id, trial_id, created in conn.execute(
             "SELECT model_id, run_id, trial_id, created_at FROM calls WHERE id IN "
-            "(SELECT MAX(id) FROM calls GROUP BY model_id) ORDER BY id"):
+            "(SELECT MAX(id) FROM calls GROUP BY model_id, CASE WHEN step_key LIKE 'judge|%' THEN run_id ELSE '' END) "
+            "ORDER BY id"):
         if "-RZ-" in trial_id:  # a judge's call counts for the model whose conversation it reads
             said = conn.execute("SELECT spec_json FROM trials WHERE trial_id = ?", (trial_id,)).fetchone()
             model = json.loads(said[0])["model"] if said else model
@@ -125,7 +128,8 @@ def trials_in_progress(conn: sqlite3.Connection, path: Path, by_calls: dict) -> 
         if not local and live_controls.model_owner(root, model) is None:
             continue
         # the latest saved call: of any model on the one graphics card, or of this cloud model
-        last = conn.execute("SELECT trial_id, created_at FROM calls" + ("" if local else " WHERE model_id = ?")
+        last = conn.execute("SELECT trial_id, created_at FROM calls"
+                            + ("" if local else " WHERE model_id = ? AND step_key NOT LIKE 'judge|%'")
                             + " ORDER BY id DESC LIMIT 1", () if local else (model,)).fetchone()
         if last and last[0] != trial_id and (dt.datetime.fromisoformat(last[1])
                                              > dt.datetime.fromisoformat(started)):
@@ -154,6 +158,7 @@ def read_db(path: Path, now: dt.datetime) -> list[dict]:
                 c = cells.setdefault((column(module), json.loads(spec)["model"]), {})
                 c[status] = c.get(status, 0) + 1
             unjudged = live_controls.unjudged(conn, run_id) if any(m == "R" for m, _ in cells) else {}
+            unusable = live_controls.unusable_verdicts(conn, run_id) if any(m == "R" for m, _ in cells) else {}
             for (module, model), c in cells.items():
                 total = sum(c.values())
                 done, excluded, failed = c.get("done", 0), c.get("excluded", 0), c.get("failed", 0)
@@ -173,6 +178,11 @@ def read_db(path: Path, now: dt.datetime) -> list[dict]:
                     continue
                 row = {"run": run_id, "module": module, "model": model, "total": total, "excluded": excluded,
                        "failed": failed, "left": left, "state": state, "preset": preset, "db": str(path)}
+                waiting_judge = unjudged.get(model, 0) if module == "R" else 0
+                if left and left == waiting_judge:  # every conversation is over: only the judging is left
+                    row["judging"] = waiting_judge
+                if module == "R" and unusable.get(model):
+                    row["unscored"] = unusable[model]
                 if state == "running":
                     names = ("RM", "RP", "RZ") if module == "R" else (module,)
                     row["eta"] = live_controls.eta_text(live_controls.seconds_left(
@@ -354,6 +364,14 @@ def stopped_as(root: Path, model: str, module: str, processed: int) -> tuple[str
     return "paused", LABELS["paused"]
 
 
+def unscored(r: dict) -> str:
+    n = r.get("unscored")
+    if not n:
+        return ""
+    return (f"<small class='q warn'>{n} conversation{'s' if n > 1 else ''} without a judge's score (the judge's reply "
+            "was unusable)</small>")
+
+
 def run_box(r: dict, control: str = "") -> str:
     extra = []
     if r["excluded"]:
@@ -363,9 +381,12 @@ def run_box(r: dict, control: str = "") -> str:
     processed = r["total"] - r["left"]
     eta = f" <span class='eta'>· {html.escape(r['eta'])}</span>" if r.get("eta") else ""
     style, label = r.get("look") or (r["state"], LABELS[r["state"]])
+    if r.get("judging"):
+        said = f"conversations finished, waiting for the judge ({r['judging']} left)"
+        label = said[0].upper() + said[1:] if label == LABELS["paused"] else f"{label} · {said}"
     return (f"<div class='step {style}' title='{html.escape(r['run'])}'><b>{processed}/{r['total']}</b>{eta}"
             f"<progress max='{r['total']}' value='{processed}'></progress>"
-            f"<small>{label}{' · ' + ', '.join(extra) if extra else ''}</small>{quality(r)}{control}</div>")
+            f"<small>{label}{' · ' + ', '.join(extra) if extra else ''}</small>{quality(r)}{unscored(r)}{control}</div>")
 
 
 def stop_reason(root: Path, model: str, module: str, processed: int) -> str:
@@ -379,6 +400,10 @@ def stop_reason(root: Path, model: str, module: str, processed: int) -> str:
     why = said["why"]
     if why == "started":
         why = "Interrupted: the process was closed or killed before it could say why (window, app or page closed)"
+    # the limit or fault may be another model's: Extra's judge, or its safety check ("groq/gpt-oss-120b: ...")
+    failed = re.match(r"[\w-]+/([\w.:-]+?): ", said.get("detail", ""))
+    if failed and failed.group(1) != model:
+        why += f" (this is {failed.group(1)}, which Extra uses to judge or check replies, not {model})"
     when = said.get("at", "")[5:16].replace("T", " ")
     return (f"<small class='why' title='{html.escape(said.get('detail', ''), quote=True)}'>Why: {html.escape(why)}"
             f"{f' · {when}' if when else ''}</small>")

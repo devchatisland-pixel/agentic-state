@@ -50,6 +50,29 @@ def unjudged(conn: sqlite3.Connection, run_id: str) -> dict[str, int]:
     return out
 
 
+def unusable_verdicts(conn: sqlite3.Connection, run_id: str) -> dict[str, int]:
+    """{model: R-Z conversations the run's judge read without giving a usable verdict (an empty or unreadable reply).
+    They count as read, so nothing asks again, and they have no judge's score."""
+    failed = set()
+    judge = None
+    for trial_id, payload in conn.execute("SELECT trial_id, payload_json FROM events WHERE run_id = ? AND "
+                                          "event_type = 'rz_judged'", (run_id,)):
+        said = json.loads(payload)
+        if said.get("ok") is not False:
+            continue
+        if judge is None:
+            preset, config = conn.execute("SELECT preset, config_json FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+            judge = (json.loads(config)["presets"][preset].get("bench") or {}).get("RZ", {}).get("judge")
+        if said.get("judge") == judge:
+            failed.add(trial_id)
+    out: dict = {}
+    for trial_id in failed:
+        spec = conn.execute("SELECT spec_json FROM trials WHERE trial_id = ?", (trial_id,)).fetchone()
+        model = json.loads(spec[0])["model"]
+        out[model] = out.get(model, 0) + 1
+    return out
+
+
 def pause_file(root: Path, group: str, model: str | None = None) -> Path:
     return root / "data" / (f"pause_{group}" if model is None else f"pause_{group}_{model}")
 
