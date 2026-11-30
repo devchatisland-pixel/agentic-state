@@ -264,9 +264,10 @@ def test_the_page_lists_every_cloud_model_the_queue_runs():
     assert live_overview.CLOUD == script("cloud_queue").MODELS
 
 
-def test_every_model_row_has_a_family_badge(tmp_path):
+def test_every_model_row_has_its_company_logo(tmp_path):
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
-    for model in ("gemma4-31b", "nemotron-lightning", "qwen2.5-3b", "gpt-oss-20b"):
-        badge = live_overview.model_badge(ROOT, model)
-        assert "class='badge'" in badge and cfg["models"][model]["family"] in badge
-    assert "?" in live_overview.model_badge(tmp_path, "no-such-model")
+    for model in cfg["models"]:
+        logo = live_overview.model_badge(ROOT, model)
+        assert logo.startswith("<img class='logo' src='data:image/svg+xml;base64,"), model
+    assert live_overview.model_badge(ROOT, "gemma4-31b") != live_overview.model_badge(ROOT, "gemini-flash-lite")  # Gemma and Gemini marks differ
+    assert live_overview.model_badge(tmp_path, "no-such-model") == ""
