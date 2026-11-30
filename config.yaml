@@ -94,7 +94,9 @@ models:
   # is the one they gave; check it with --check-providers before the first run.
   gemma4-31b:   {provider: google, model: gemma-4-31b-it, family: Google, max_tokens: 2000, min_reply_tokens: 1000, rpm: 20}
   # Added 30 Nov 2026 on the researcher's request: NVIDIA's Nemotron 3.5 Lightning (30B, A3B), on the researcher's NVIDIA key.
-  nemotron-lightning: {provider: nvidia, model: "nvidia/nemotron-3.5-lightning-30b-a3b", family: NVIDIA, max_tokens: 16384, min_reply_tokens: 1000}  # 16384 on the researcher's request (30 Nov 2026)
+  # Settings from the researcher (30 Nov 2026): reply cap 8192, reasoning budget 16384, seed 42. params go to the API as sent,
+  # so `seed` here replaces the per-call seed of the run for this model only (every call gets 42).
+  nemotron-lightning: {provider: nvidia, model: "nvidia/nemotron-3.5-lightning-30b-a3b", family: NVIDIA, max_tokens: 8192, min_reply_tokens: 1000, params: {reasoning_budget: 16384, seed: 42}}
   nemotron-ultra: {provider: openrouter, model: "nvidia/nemotron-3-ultra-550b-a55b:free", family: NVIDIA, max_tokens: 4000, min_reply_tokens: 1500}
   qwen2.5-3b:   {provider: ollama, model: "qwen2.5:3b",        family: Qwen,       max_tokens: 900}
   gemma3-4b:    {provider: ollama, model: "gemma3:4b",         family: Google,     max_tokens: 900}

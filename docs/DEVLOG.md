@@ -682,3 +682,11 @@ Provider checks on 30 November 2026 (one short request each, run by the research
 
 Neither model has started a test. Their P1, P2 and P3 runs are planned, not begun. The NVIDIA per-minute limit has to be
 recorded from the researcher's account before the first run.
+
+### Nemotron 3.5 Lightning settings changed (30 November 2026, same day)
+
+On the researcher's request: `max_tokens` 8192 (was 16384), `params: {reasoning_budget: 16384, seed: 42}`. The provider
+check still passed with these, so the NVIDIA endpoint accepted `reasoning_budget`. The client sends `params` as given, so
+`seed: 42` replaces the per-call seed of the run for this model only: every call gets seed 42. The researcher chose it;
+it is recorded here because the plan says seeds come from the run. The reasoning budget (16384) is larger than the reply
+cap (8192); whether the cap counts the reasoning is not checked.
