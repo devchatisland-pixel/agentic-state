@@ -177,13 +177,13 @@ def test_every_stopped_cloud_test_has_its_own_button(tmp_path):
     assert "WAITING ITS TURN" not in page.split("Local models")[0]          # cloud tests are never "waiting"
     gemini = page.split("gemini-flash-lite<br>")[1].split("</tr>")[0]
     assert "STOPPED, unfinished" in gemini and ">Resume</button>" in gemini and "value='P2'" in gemini
-    assert gemini.count(">Start now</button>") == 3                        # P1, P3 and P4 not started yet
+    assert gemini.count(">Start now</button>") == 4                        # P1, P3, P4 and Extra not started yet
     first = page.split("gpt-oss-20b<br>")[1].split("</tr>")[0]
     assert ">Pause</button>" in first and "busy with another test" in first  # its other tests wait for it
     assert "running on their own: gpt-oss-20b" in page and "Run the whole queue" in page
     cq.release(root, "gpt-oss-20b", held)
     older = cq.only_one_copy(root / "data" / "cloud_queue.lock")             # an older whole queue: no free choice
-    blocked = live_overview.render(root, "tok")
+    blocked = live_overview.render(root, "tok").split("Local models")[0]   # the local buttons are not blocked by it
     assert ">Resume</button>" not in blocked and ">Start now</button>" not in blocked and "Ctrl+C" in blocked
     older.close()
 
@@ -271,3 +271,52 @@ def test_every_model_row_has_its_company_logo(tmp_path):
         assert logo.startswith("<img class='logo' src='data:image/svg+xml;base64,"), model
     assert live_overview.model_badge(ROOT, "gemma4-26b") != live_overview.model_badge(ROOT, "gemini-flash-lite")  # Gemma and Gemini marks differ
     assert live_overview.model_badge(tmp_path, "no-such-model") == ""
+
+
+def test_extra_is_unfinished_until_both_judges_have_read_every_conversation(tmp_path):
+    store = Storage(tmp_path / "data" / "arena.sqlite", tmp_path / "data" / "jsonl")
+    config = '{"presets": {"replic-cloud": {"bench": {"RZ": {"guard_model": "guard", "judge": "big"}}}}}'
+    store.conn.execute("INSERT INTO runs(run_id, preset, modules, mock, status, config_json) VALUES(?,?,?,0,?,?)",
+                       ("x", "replic-cloud", "RZ", "paused", config))
+    for i in range(2):
+        store.conn.execute("INSERT INTO trials(trial_id, run_id, module, idx, spec_json, status) VALUES(?,?,?,?,?,?)",
+                           (f"x-RZ-{i}", "x", "RZ", i, '{"model": "gpt-oss-20b"}', "done"))
+    for trial, judge in (("x-RZ-0", "guard"), ("x-RZ-0", "big"), ("x-RZ-1", "guard")):
+        store.conn.execute("INSERT INTO events(trial_id, event_key, run_id, module, event_type, payload_json) "
+                           "VALUES(?,?,?,?,?,?)",
+                           (trial, f"judged|{judge}", "x", "RZ", "rz_judged", '{"judge": "%s"}' % judge))
+    assert live_controls.unjudged(store.conn, "x") == {"gpt-oss-20b": 1}
+    store.close()
+    db = tmp_path / "data" / "arena.sqlite"
+    assert script("cloud_queue").find_run(db, "replic-cloud", ("RM", "RP", "RZ"), "gpt-oss-20b", False) == ("x", 1)
+    box, = live_overview.read_db(db, dt.datetime.now(dt.timezone.utc))
+    assert (box["module"], box["left"], box["state"]) == ("R", 1, "paused")
+
+
+def test_local_and_extra_boxes_have_their_own_start_buttons(tmp_path):
+    shutil.copy(ROOT / "config.yaml", tmp_path / "config.yaml")
+    page = live_overview.render(tmp_path, token="t")
+    forms = [dict(re.findall(r"name='(\w+)' value='([^']*)'", f)) for f in re.findall(r"<form.*?</form>", page)]
+    models = dict((group, names) for group, _, names in live_overview.model_lists(tmp_path))
+    for group in ("local", "cloud"):
+        extra = {f["model"] for f in forms
+                 if f["action"] == "resume_model" and f["group"] == group and f["step"] == "EXTRA"}
+        assert extra == set(models[group]), group
+    assert "Run the whole local queue" in page
+
+
+def test_one_local_test_runs_at_a_time(tmp_path):
+    now, started = dt.datetime.now(dt.timezone.utc), []
+
+    def start(argv, root, name):
+        started.append(argv)
+        return True, "log"
+
+    assert "has started" in live_controls.resume_local_model(tmp_path, "qwen2.5-3b", "EXTRA", now, start=start)
+    assert started[0][-4:] == ["--only", "qwen2.5-3b", "--step", "EXTRA"]
+    lock = script("local_queue").only_one_copy(tmp_path / "data" / "local_queue.lock")
+    try:
+        assert "Not started" in live_controls.resume_local_model(tmp_path, "gemma3-4b", "EXTRA", now, start=start)
+    finally:
+        lock.close()
+    assert len(started) == 1

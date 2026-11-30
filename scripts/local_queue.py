@@ -1,7 +1,13 @@
 """Runs the local part of the study MODEL BY MODEL, in the order of the overview table: each model does P1, P2, P3 and
-P4 before the next model starts (docs/plan_full_study.md).
+P4 before the next model starts; once every model has done those, each model does Extra (Bench R)
+(docs/plan_full_study.md).
 
     python scripts/local_queue.py --root "G:/EXPERIENCE IA" --p1p4 RUN_ID
+    python scripts/local_queue.py --root "G:/EXPERIENCE IA" --only qwen2.5-3b --step EXTRA   # one test of one model
+
+--only holds the same lock as the whole queue: the models share one graphics card, so one local test runs at a time.
+Extra has one run per model (preset replic-local-all). Its judges are the local Llama Guard and gpt-oss-120b, a cloud
+model: Extra needs the Groq key in .env.
 
 Only the order changes. There is still ONE run per step (P1 + P4, P2, P3) with the presets the cloud models use; each
 "turn" resumes that run for one model and leaves the others pending. Safe to stop and start again: finished turns are
@@ -29,7 +35,13 @@ from pathlib import Path
 
 import yaml
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+import live_controls  # noqa: E402  (standard library only)
+
 SEED = "20261129"
+EXTRA_PRESET = "replic-local-all"
+EXTRA_MODULES = ["RM", "RP", "RZ"]
+STEPS = ("P1P4", "P2", "P3", "EXTRA")  # for --step
 CONFIG_LOCAL = "data/config_local.yaml"
 DONE = ("done", "excluded", "failed")
 ACTIVE_S = 180  # a "running" local run that called a model this recently is taken to be still working
@@ -74,7 +86,8 @@ def redact(text: str) -> str:
 
 
 def stop_file(root: Path, model: str, module: str) -> Path:
-    return root / "data" / "stops" / f"{model}__{module}.json"
+    # the three Bench R modules are one test on the page ("Extra"): one reason for all three
+    return root / "data" / "stops" / f"{model}__{'R' if module in EXTRA_MODULES else module}.json"
 
 
 def note_stop(root: Path, model: str, modules: list[str], why: str | None, detail: str = "") -> None:
@@ -97,31 +110,38 @@ def child(root: Path, model: str, modules: list[str], argv: list[str]) -> int:
     sys.path.insert(0, str(root))
     import run_experiment
     from arena.bench import runner
+    from arena.replic import runner as replic_runner
 
     # a queue started before pauses existed does not set the variable: its local turns carry the local settings file
     flag = Path(os.environ.get("ARENA_PAUSE_FILE")
                 or pause_file(root, "local" if CONFIG_LOCAL in argv else "cloud"))
-    run_models, run = runner.BenchRunner.run_models, runner.BenchRunner.run
-    over_time = runner.BenchRunner._over_time
+    run_models = runner.BenchRunner.run_models
     runner.BenchRunner.run_models = lambda self, mods: [m for m in run_models(self, mods) if m == model]
     record = "--mock" not in argv
 
-    def run_and_note(self, mods, *a, **k):
-        try:
-            run(self, [m for m in mods if m in modules], *a, **k)
-        except BaseException as e:
-            if record:
-                note_stop(root, model, modules, classify(e), str(e))
-            raise
-        if record:
-            why = ("Paused by you" if flag.exists() else
-                   "The run's time limit was reached" if self.deadline_hit else None)
-            note_stop(root, model, modules, why)
+    def watch(cls):
+        """Pause and the stop reason, for one kind of runner (Bench L, or Bench R for Extra)."""
+        run, over_time = cls.run, cls._over_time
 
-    runner.BenchRunner.run = run_and_note
-    # asked between two trials (and before a solo check): the trial in progress always finishes. `deadline_hit` is
-    # left alone, because the runner's time-cap message needs a cap that most runs do not have.
-    runner.BenchRunner._over_time = lambda self: flag.exists() or over_time(self)
+        def run_and_note(self, mods, *a, **k):
+            try:
+                run(self, [m for m in mods if m in modules], *a, **k)
+            except BaseException as e:
+                if record:
+                    note_stop(root, model, modules, classify(e), str(e))
+                raise
+            if record:
+                why = ("Paused by you" if flag.exists() else
+                       "The run's time limit was reached" if self.deadline_hit else None)
+                note_stop(root, model, modules, why)
+
+        cls.run = run_and_note
+        # asked between two trials (and before a solo check or a judgment): the step in progress always finishes.
+        # `deadline_hit` is left alone, because the runner's time-cap message needs a cap that most runs do not have.
+        cls._over_time = lambda self: flag.exists() or over_time(self)
+
+    watch(runner.BenchRunner)
+    watch(replic_runner.ReplicRunner)
     # while this turn runs, tell the overview page that a pause would be obeyed
     marker = flag.with_name(flag.name.removeprefix("pause_") + "_turn.pausable")
     marker.parent.mkdir(parents=True, exist_ok=True)
@@ -143,6 +163,7 @@ class Queue:
         self.root, self.mock = root, mock
         self.use_local = not mock and (root / CONFIG_LOCAL).exists()
         cfg = yaml.safe_load((root / (CONFIG_LOCAL if self.use_local else "config.yaml")).read_text(encoding="utf-8"))
+        self.presets = set(cfg["presets"])
         self.db = root / cfg["paths"]["mock_db" if mock else "db"]
         self.models = list(cfg["presets"]["bench-screen-wide"]["bench"]["models"])  # the order of the overview table
         self.state_file = root / "data" / f"local_queue{'_mock' if mock else ''}.json"
@@ -160,12 +181,17 @@ class Queue:
         conn = sqlite3.connect(self.db.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)
         try:
             rows = conn.execute("SELECT module, spec_json, status FROM trials WHERE run_id = ?", (run_id,)).fetchall()
+            # an R-Z conversation is finished only once both judges have read it
+            unjudged = live_controls.unjudged(conn, run_id).get(model, 0) if "RZ" in modules else 0
         finally:
             conn.close()
-        return sum(1 for m, spec, st in rows if m in modules and st not in DONE and json.loads(spec)["model"] == model)
+        return unjudged + sum(1 for m, spec, st in rows
+                              if m in modules and st not in DONE and json.loads(spec)["model"] == model)
 
-    def turn(self, key: str, model: str, modules: list[str], create: list[str], label: str) -> None:
-        """Finish `modules` for `model` in the step's run, creating the run (with every local model) if needed."""
+    def turn(self, key: str, model: str, modules: list[str], create: list[str], label: str,
+             run_models: list[str] | None = None) -> None:
+        """Finish `modules` for `model` in the step's run, creating the run if needed (with every local model, unless
+        `run_models` names fewer)."""
         before = None
         while True:
             if key in self.state:
@@ -182,7 +208,7 @@ class Queue:
                 argv = ["--resume", self.state[key]]
                 before = left
             else:
-                argv = create + ["--models", ",".join(self.models), "--seed", SEED]
+                argv = create + ["--models", ",".join(run_models or self.models), "--seed", SEED]
             argv += self.common() + ["--no-analyze"]
             print(f"QUEUE: {model} -> {label}", flush=True)
             proc = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve()), "--root", str(self.root),
@@ -210,6 +236,27 @@ class Queue:
         self.turn("p3", model, ["LC1"], ["--module", "LC1", "--preset", "bench-cloud"], "P3")
         self.turn("p1p4", model, ["LC2"], p1p4, "P4")
         print(f"QUEUE: {model} finished P1 to P4", flush=True)
+
+    def extra(self, model: str) -> None:
+        key = f"extra:{model}"
+        if key not in self.state and EXTRA_PRESET not in self.presets:
+            raise SystemExit(f"STOPPED: the preset {EXTRA_PRESET} is not in the local settings file "
+                             f"({CONFIG_LOCAL}). Copy it there from config.yaml.")
+        self.turn(key, model, EXTRA_MODULES, ["--module", ",".join(EXTRA_MODULES), "--preset", EXTRA_PRESET],
+                  "Extra", run_models=[model])
+
+    def step(self, model: str, step: str) -> None:
+        """One test of one model (--only)."""
+        p1p4 = ["--module", "LA,LC2", "--preset", "bench-p1p4"]
+        if step == "EXTRA":
+            self.extra(model)
+        elif step == "P1P4":
+            self.turn("p1p4", model, ["LA"], p1p4, "P1")
+            self.turn("p1p4", model, ["LC2"], p1p4, "P4")
+        elif step == "P2":
+            self.turn("p2", model, ["LB"], ["--module", "LB", "--preset", "bench-cloud-p2"], "P2")
+        else:
+            self.turn("p3", model, ["LC1"], ["--module", "LC1", "--preset", "bench-cloud"], "P3")
 
 
 def where_the_runs_are(root: Path) -> str:
@@ -276,10 +323,16 @@ def main() -> int:
     ap.add_argument("--root", default=str(Path(__file__).resolve().parents[1]), help="checkout to run in")
     ap.add_argument("--p1p4", metavar="RUN_ID", help="the P1 + P4 run already started (first start only)")
     ap.add_argument("--models", help="only these models (for a test with --mock)")
+    ap.add_argument("--only", help="run only this model, and only the test --step names")
+    ap.add_argument("--step", choices=STEPS, help="with --only: the test to run (EXTRA = Bench R)")
     ap.add_argument("--mock", action="store_true", help="simulated replies")
     ap.add_argument("--new", action="store_true", help="start a new local study where there is no saved progress")
     args = ap.parse_args()
     q = Queue(Path(args.root).resolve(), args.mock)
+    if bool(args.only) != bool(args.step):
+        raise SystemExit("NOT STARTED: --only and --step go together")
+    if args.only and args.only not in q.models:
+        raise SystemExit(f"NOT STARTED: {args.only} is not one of the local models")
     reason = why_not_start(q, args.p1p4, args.new, dt.datetime.now(dt.timezone.utc))
     if reason:
         raise SystemExit(f"NOT STARTED: {reason}")
@@ -293,11 +346,21 @@ def main() -> int:
     if not args.mock:
         marker.touch()
         atexit.register(marker.unlink, missing_ok=True)
+    models = args.models.split(",") if args.models else q.models
     try:
-        for model in (args.models.split(",") if args.models else q.models):
-            q.one_model(model)
+        if args.only:
+            q.step(args.only, args.step)
+        else:
+            for model in models:
+                q.one_model(model)
+            for model in models:
+                q.extra(model)
     except Paused as where:
         print(f"QUEUE: paused at {where}. Everything done is saved; start the queue again to resume.", flush=True)
+        lock.close()
+        return 0
+    if args.only:
+        print(f"QUEUE: {args.only}: {args.step} finished", flush=True)
         lock.close()
         return 0
     for run_id in q.state.values():  # reports are rebuilt once, at the end
