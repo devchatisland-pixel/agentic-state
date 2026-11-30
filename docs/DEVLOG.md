@@ -699,3 +699,12 @@ and their saved reasoning stops partway. Seen after reading those outputs. Fix: 
 (`20261130-033616-bench-cloud-p2-LB`) was stopped in its first trial; no trial had finished. The two replies are kept in
 `calls` with `#cap1000` added to their `run_id` and `trial_id`, so they are neither reused nor analysed. The 24 solo
 checks are kept: all gave an answer, the longest at 842 tokens. The retry loop still logs nothing while it waits.
+
+### Gemma 4 31B removed from the cloud study (30 November 2026)
+
+On the researcher's request, after the provider kept answering HTTP 503 "high demand" (stops at 03:40, 03:47 and 04:57;
+12 of its 120 P2 trials done). It is removed from every preset, from the cloud queue and from the overview page. This
+departs from the rule that every model takes every test, and is recorded as a decision made after seeing the data.
+Its rows are kept on record and enter no analysis: in runs `20261130-033616-bench-cloud-p2-LB`,
+`20261130-043611-bench-cloud-LC1` and `20261130-044025-bench-p1p4-LALC2`, under the suffix `#removed`. Gemma 4 26B
+(`gemma4-26b`, already in the config) is not affected.
