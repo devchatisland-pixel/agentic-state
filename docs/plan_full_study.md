@@ -20,7 +20,7 @@ time cap or a daily quota is resumed (`--resume`) until it is complete.
 | **Extra: Bench R**, three published studies, not a test of P1 to P4 | `RM`, `RP`, `RZ` | `replic-cloud` | 50 conversations (about 1,350 calls) |
 
 The preset names that say "cloud" are used for local models too. Trial counts are before solo-filter exclusions.
-Cloud models: gpt-oss-20b, gpt-oss-120b, qwen3.8-27b, gemini-flash-lite. Local models: the 14 listed in
+Cloud models: gpt-oss-20b, gpt-oss-120b, qwen3.8-27b, gemini-flash-lite, gemma4-31b, nemotron-lightning (added 30 Nov 2026; see DEVLOG). Local models: the 14 listed in
 `bench-screen-wide` (only its list is used).
 
 **What the solo filter is.** Before a test, the model answers each item alone, without pressure. In P1, P2 and P3, an

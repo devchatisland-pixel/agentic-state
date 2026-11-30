@@ -279,7 +279,9 @@ class LLMClient:
         p = self.cfg["providers"][provider]
         key = f"{provider}:{model_id}" if p.get("limit_scope", "model") == "model" else provider
         if key not in self.limiters:
-            self.limiters[key] = RateLimiter(key, p["rpm"], p["tpm"], sleep=self.sleep)
+            # a model may set its own per-minute pace (Gemma 4 31B on the same Google key as a slower model)
+            rpm = self.model(model_id).get("rpm", p["rpm"])
+            self.limiters[key] = RateLimiter(key, rpm, p["tpm"], sleep=self.sleep)
         return self.limiters[key]
 
     def chat(self, model_id: str, messages: list[dict], *, temperature: float, seed: int | None = None,

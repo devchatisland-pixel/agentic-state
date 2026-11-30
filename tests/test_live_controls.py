@@ -92,7 +92,8 @@ def test_the_whole_queue_runs_the_providers_side_by_side(tmp_path):
     shutil.copy(ROOT / "config.yaml", tmp_path / "config.yaml")
     (tmp_path / "data").mkdir()
     groups = cq.by_provider(tmp_path, list(cq.MODELS))
-    assert groups == {"groq": ["gpt-oss-20b", "gpt-oss-120b", "qwen3.8-27b"], "google": ["gemini-flash-lite"]}
+    assert groups == {"groq": ["gpt-oss-20b", "gpt-oss-120b", "qwen3.8-27b"], "google": ["gemini-flash-lite", "gemma4-31b"],
+                      "nvidia": ["nemotron-lightning"]}
     spans = {}
 
     def slow(root, model, mods, argv):

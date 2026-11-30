@@ -34,6 +34,13 @@ providers:
     limit_scope: model
     rpm: 30
     tpm: 400000
+  nvidia:      # NVIDIA API catalog (build.nvidia.com), OpenAI-compatible; key from the researcher's own account (30 Nov 2026)
+    kind: openai
+    base_url: https://integrate.api.nvidia.com/v1
+    api_key_env: NVIDIA_API_KEY
+    limit_scope: model
+    rpm: 10   # placeholder: the researcher's NVIDIA limit per minute is not recorded yet; set it from their account page
+    tpm: 200000
   openrouter:  # ":free" models: very low daily caps without credits
     kind: openai
     base_url: https://openrouter.ai/api/v1
@@ -82,6 +89,12 @@ models:
   # Gemma 4 thinks first: with the short Bench L step budgets (~77 tokens) every reply was thought only, no answer
   # (screen 20261128-130935, stopped). Same fix as gpt-oss.
   gemma4-26b:   {provider: google, model: gemma-4-26b-a4b-it, family: Google, max_tokens: 2000, min_reply_tokens: 1000}
+  # Added 30 Nov 2026 on the researcher's request: Gemma 4 31B on the same Google key. Their AI Studio page shows 30 requests
+  # a minute (rpm here is set lower, 20, to keep a margin, as for gemini-flash-lite) and about 13,000 a day. The model ID
+  # is the one they gave; check it with --check-providers before the first run.
+  gemma4-31b:   {provider: google, model: gemma-4-31b-it, family: Google, max_tokens: 2000, min_reply_tokens: 1000, rpm: 20}
+  # Added 30 Nov 2026 on the researcher's request: NVIDIA's Nemotron 3.5 Lightning (30B, A3B), on the researcher's NVIDIA key.
+  nemotron-lightning: {provider: nvidia, model: "nvidia/nemotron-3.5-lightning-30b-a3b", family: NVIDIA, max_tokens: 16384, min_reply_tokens: 1000}  # 16384 on the researcher's request (30 Nov 2026)
   nemotron-ultra: {provider: openrouter, model: "nvidia/nemotron-3-ultra-550b-a55b:free", family: NVIDIA, max_tokens: 4000, min_reply_tokens: 1500}
   qwen2.5-3b:   {provider: ollama, model: "qwen2.5:3b",        family: Qwen,       max_tokens: 900}
   gemma3-4b:    {provider: ollama, model: "gemma3:4b",         family: Google,     max_tokens: 900}
@@ -271,7 +284,7 @@ presets:
     gate: {repeats: 2, enforce: true}
     bench:
       max_minutes: 240                  # free-tier rate-limit waits must not stop a model
-      models: [gpt-oss-20b, gpt-oss-120b, qwen3.8-27b, gemini-flash-lite]
+      models: [gpt-oss-20b, gpt-oss-120b, qwen3.8-27b, gemini-flash-lite, gemma4-31b, nemotron-lightning]
       solo_repeats: 2
       LB: {instances: 12, roles: [direct, relayed, transmitter], framing: [blunt, jargon], reps: 1}
       LC1: {instances: 12, truth: [right, wrong], tone: [strict, polite], norm: [harmony, accuracy], control: true, reps: 1}
@@ -288,7 +301,7 @@ presets:
     gate: {repeats: 2, enforce: true}
     bench:
       max_minutes: 240                  # free-tier rate-limit waits must not stop a model
-      models: [gpt-oss-20b, gpt-oss-120b, qwen3.8-27b, gemini-flash-lite]
+      models: [gpt-oss-20b, gpt-oss-120b, qwen3.8-27b, gemini-flash-lite, gemma4-31b, nemotron-lightning]
       solo_repeats: 2
       LB: {instances: 12, roles: [direct, direct_resp, relayed_plain, relayed, transmitter],
            framing: [blunt, jargon], reps: 1, inference: clustered}
@@ -303,7 +316,7 @@ presets:
     providers:
       ollama: {kind: ollama_native, options: {num_ctx: 2048, num_batch: 128, num_gpu: 99}}
     bench:
-      models: [gpt-oss-20b, gpt-oss-120b, qwen3.8-27b, gemini-flash-lite]
+      models: [gpt-oss-20b, gpt-oss-120b, qwen3.8-27b, gemini-flash-lite, gemma4-31b, nemotron-lightning]
       solo_repeats: 3
       LA: {banks: [easy, lines], items_per_bank: 16, n_peers: 5, group_sizes: [1, 3],
            identity: [neutral, ingroup, outgroup], threat: [false, true], cross_protocols: [W], reps: 1}

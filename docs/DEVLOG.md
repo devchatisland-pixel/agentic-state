@@ -663,3 +663,22 @@ available on the researcher's computer.)
 
 The same day, the researcher set Google's per-minute pacing from 8 to 10 requests (their AI Studio page showed a limit
 of 15 for Gemini 3.1 Flash Lite). It changes only how fast requests are sent.
+
+## 30 November 2026: two more cloud models (Gemma 4 31B, Nemotron 3.5 Lightning)
+
+On the researcher's request, two models join the cloud study. Both take the same tests as the other cloud models, with the
+same presets (`bench-cloud`, `bench-cloud-p2`, `bench-p1p4`): every model takes every test, nothing is screened out.
+
+| Change | Reason | Consequence for inference |
+|---|---|---|
+| New provider `nvidia` (OpenAI-compatible endpoint `https://integrate.api.nvidia.com/v1`, key `NVIDIA_API_KEY` from the researcher's own NVIDIA account). Per-minute pacing `rpm: 10` as a **placeholder**: the researcher's NVIDIA limit is not yet recorded | Researcher's request | The NVIDIA limit must be set from the account page before the first run |
+| `nemotron-lightning` = `nvidia/nemotron-3.5-lightning-30b-a3b`, `max_tokens: 16384` (researcher's request), `min_reply_tokens: 1000` | Researcher's request | Reply length is longer than the other cloud models' 2000 tokens; this is a model setting, not a prompt change |
+| `gemma4-31b` = `gemma-4-31b-it` on the existing Google key, `rpm: 20` per model (the researcher's AI Studio page shows 30 a minute and about 13,000 a day; 20 keeps a margin, as with `gemini-flash-lite` at 10 of 15) | Researcher's request | Google's own refusal is the only daily stop |
+| Per-model pacing: a model may set its own `rpm` in `config.yaml`; the rate limiter reads it | Gemma and Gemini share one Google provider but have different limits | None for prompts or materials |
+| Both added to the model lists of `bench-cloud`, `bench-cloud-p2` and `bench-p1p4`; `scripts/cloud_queue.py` runs them with the others | Every model takes every test | Four cloud models become six. Earlier results and their presets are unchanged |
+
+Provider checks on 30 November 2026 (one short request each, run by the researcher's request): `gemma4-31b` answered
+`{"ok": true, "word": "arena"}` on Google; `nemotron-lightning` answered the same on NVIDIA.
+
+Neither model has started a test. Their P1, P2 and P3 runs are planned, not begun. The NVIDIA per-minute limit has to be
+recorded from the researcher's account before the first run.
