@@ -58,7 +58,7 @@ AFTER = {
     ("local", "LC2"): LOCAL_TURN,
     ("local", "R"): "after all local models have done P1 to P4",
 }
-CLOUD = ("gpt-oss-20b", "gpt-oss-120b", "qwen3.8-27b", "gemini-flash-lite", "gemma4-31b", "nemotron-lightning")
+CLOUD = ("gpt-oss-20b", "gpt-oss-120b", "qwen3.8-27b", "gemini-flash-lite", "nemotron-lightning")
 HIDDEN_PRESETS = {"bench-screen"}  # the screen stage was dropped on 29 Nov 2026 (docs/DEVLOG.md)
 # a failed mark, in plain words (the values are in the report of arena.bench.quality_labels)
 MARK_WORDS = {"finished": "some trials failed", "solo filter": "solves too few items alone",

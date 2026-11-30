@@ -142,7 +142,7 @@ def test_cloud_p2_pilot_matches_the_confirmatory_cells_on_other_scenarios():
     assert pilot["temperatures"] == confirm["temperatures"] and pilot["run_type"] == "pilot"
     used = set(l_b_cascade.instance_ids(pilot["bench"]["LB"]))
     assert len(used) == 12 and not used & set(l_b_cascade.instance_ids(confirm["bench"]["LB"]))
-    assert len(l_b_cascade.plan(pilot, 20261129)) == 6 * 12 * 5 * 2
+    assert len(l_b_cascade.plan(pilot, 20261129)) == 5 * 12 * 5 * 2
 
 
 def test_p1p4_preset_has_the_design_the_local_run_used():

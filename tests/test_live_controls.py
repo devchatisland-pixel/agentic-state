@@ -93,7 +93,7 @@ def test_the_whole_queue_runs_the_providers_side_by_side(tmp_path):
     shutil.copy(ROOT / "config.yaml", tmp_path / "config.yaml")
     (tmp_path / "data").mkdir()
     groups = cq.by_provider(tmp_path, list(cq.MODELS))
-    assert groups == {"groq": ["gpt-oss-20b", "gpt-oss-120b", "qwen3.8-27b"], "google": ["gemini-flash-lite", "gemma4-31b"],
+    assert groups == {"groq": ["gpt-oss-20b", "gpt-oss-120b", "qwen3.8-27b"], "google": ["gemini-flash-lite"],
                       "nvidia": ["nemotron-lightning"]}
     spans = {}
 
@@ -269,5 +269,5 @@ def test_every_model_row_has_its_company_logo(tmp_path):
     for model in cfg["models"]:
         logo = live_overview.model_badge(ROOT, model)
         assert logo.startswith("<img class='logo' src='data:image/svg+xml;base64,"), model
-    assert live_overview.model_badge(ROOT, "gemma4-31b") != live_overview.model_badge(ROOT, "gemini-flash-lite")  # Gemma and Gemini marks differ
+    assert live_overview.model_badge(ROOT, "gemma4-26b") != live_overview.model_badge(ROOT, "gemini-flash-lite")  # Gemma and Gemini marks differ
     assert live_overview.model_badge(tmp_path, "no-such-model") == ""
