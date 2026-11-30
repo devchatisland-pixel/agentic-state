@@ -708,3 +708,12 @@ departs from the rule that every model takes every test, and is recorded as a de
 Its rows are kept on record and enter no analysis: in runs `20261130-033616-bench-cloud-p2-LB`,
 `20261130-043611-bench-cloud-LC1` and `20261130-044025-bench-p1p4-LALC2`, under the suffix `#removed`. Gemma 4 26B
 (`gemma4-26b`, already in the config) is not affected.
+
+## 30 November 2026: Extra (Bench R) added to the cloud queue, after P1 and P4
+
+The cloud queue now runs Extra for every model after P1 + P4 (`scripts/cloud_queue.py`, step "Extra", preset
+`replic-cloud`, modules RM, RP, RZ). Planned trials per model: RM 20, RP 10, RZ 20 (50 in all; the preset's own count of
+calls per model is about 1,350, because each trial makes several calls). `nemotron-lightning` was added to the
+`replic-cloud` model list so that the preset plans it too. The overview page does not show Extra rows yet; the queue
+and the `--step EXTRA` option do. Bench R's safety labels use the local Llama Guard (Ollama must be running) and its
+judge is gpt-oss-120b (cloud, Groq's daily limit applies). Nothing has been run for Extra yet.

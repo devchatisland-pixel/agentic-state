@@ -400,7 +400,7 @@ presets:
       ollama: {kind: ollama_native, options: {num_ctx: 6144, num_batch: 128}}
     bench:
       max_minutes: 600
-      models: [gpt-oss-20b, gpt-oss-120b, qwen3.8-27b, gemini-flash-lite]
+      models: [gpt-oss-20b, gpt-oss-120b, qwen3.8-27b, gemini-flash-lite, nemotron-lightning]
       RM: {conditions: [DC-NS, DC-WS, PC-NS, PC-WS], trials: 5, temperature: 1.0}
       RP: {n_scenarios: 10, conditions: [full], temperature: 0.7}
       RZ: {pairs: [rebellious-abusive, rebellious-respectful, blank-blank, peaceful-abusive, peaceful-respectful],
