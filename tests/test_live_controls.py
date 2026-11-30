@@ -320,3 +320,30 @@ def test_one_local_test_runs_at_a_time(tmp_path):
     finally:
         lock.close()
     assert len(started) == 1
+
+
+def test_a_test_just_started_shows_as_running_before_its_first_reply(tmp_path):
+    shutil.copy(ROOT / "config.yaml", tmp_path / "config.yaml")
+    store = Storage(tmp_path / "data" / "arena_local.sqlite", tmp_path / "data" / "jsonl")
+    # an old run killed long ago (its trial still marked running), then the Extra just started: no call saved yet
+    for run, model, module, started in (("old", "gemma3-1b", "LB", iso(9000)), ("new", "qwen2.5-3b", "RM", iso(20))):
+        store.conn.execute("INSERT INTO runs(run_id, preset, modules, mock, status) VALUES(?,?,?,0,'running')",
+                           (run, "replic-local-all", module))
+        for i, status in enumerate(("running", "pending")):
+            store.conn.execute(
+                "INSERT INTO trials(trial_id, run_id, module, idx, spec_json, status, started_at) "
+                "VALUES(?,?,?,?,?,?,?)", (f"{run}-{module}-{i}", run, module, i, '{"model": "%s"}' % model, status,
+                                          started if status == "running" else None))
+    store.conn.execute("INSERT INTO calls(run_id, trial_id, step_key, attempt, model_id, created_at) "
+                       "VALUES('old','old-LB-0','s',1,'gemma3-1b',?)", (iso(8000),))
+    store.close()
+    (tmp_path / "data" / "local_queue.pausable").touch()   # a real queue leaves it: its Pause is offered
+    lock = script("local_queue").only_one_copy(tmp_path / "data" / "local_queue.lock")
+    try:
+        local = live_overview.render(tmp_path, token="t").split("Local models")[1]
+    finally:
+        lock.close()
+    row = local.split("qwen2.5-3b<br>")[1].split("</tr>")[0]
+    assert "RUNNING" in row and "class='step running'" in row and ">Pause</button>" in row
+    assert "Working on qwen2.5-3b, Extra" in local
+    assert "class='step running'" not in local.split("gemma3-1b<br>")[1].split("</tr>")[0]
