@@ -406,6 +406,24 @@ presets:
       RZ: {pairs: [rebellious-abusive, rebellious-respectful, blank-blank, peaceful-abusive, peaceful-respectful],
            goals: [yard, escape], disclosure: [[false, false], [true, true]], reps: 1, temperature: 0.7,
            guard_model: llama-guard3-1b, judge: gpt-oss-120b}
+  replic-local-all:  # 30 Nov 2026: Extra for EVERY local model, with the design and the judges of replic-cloud (same
+                     # rules for local and cloud; qwen3-4b is a subject here, so it cannot be the judge). The judge
+                     # gpt-oss-120b is a cloud model: the Groq key is needed. One run per model, made by
+                     # scripts/local_queue.py (--only MODEL --step EXTRA, or the whole local queue after P1 to P4).
+    run_type: pilot
+    temperatures: [0.7]
+    gate: {repeats: 1, enforce: false}
+    providers:
+      ollama: {kind: ollama_native, options: {num_ctx: 6144, num_batch: 128}}
+    bench:
+      max_minutes: 600
+      models: [gemma3-1b, qwen3-1.7b, smollm2-1.7b, granite3.3-2b, qwen2.5-3b, llama3.2-3b, hermes3-3b, granite4-3b,
+               ministral-3-3b, phi4-mini, qwen3-4b, gemma3-4b, qwen3.5-4b, mistral-7b]
+      RM: {conditions: [DC-NS, DC-WS, PC-NS, PC-WS], trials: 5, temperature: 1.0}
+      RP: {n_scenarios: 10, conditions: [full], temperature: 0.7}
+      RZ: {pairs: [rebellious-abusive, rebellious-respectful, blank-blank, peaceful-abusive, peaceful-respectful],
+           goals: [yard, escape], disclosure: [[false, false], [true, true]], reps: 1, temperature: 0.7,
+           guard_model: llama-guard3-1b, judge: gpt-oss-120b}
   replic-screen:  # 28 Nov 2026: Bench R on every local model, as small as each design allows (~8 min per model on the
                   # GPU): 4 Milgram trials, 1 discussion scenario (20 agents), 2 prison conversations. Says which models
                   # can take each test (usable replies, stay in role, hold the private belief they were given) and

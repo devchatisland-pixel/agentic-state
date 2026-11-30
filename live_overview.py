@@ -9,7 +9,7 @@ test a quality label (arena/bench/quality_labels.py: which of the former screen'
 test's results. A running test shows an estimate of the time it has left. It opens the SQLite databases read-only (safe
 while runs are writing).
 
-Its Pause and Resume buttons are the only things that act (live_controls.py): Pause makes a queue end before its next
+Its Start, Pause and Resume buttons are the only things that act (live_controls.py): Pause makes a queue end before its next
 trial; Resume starts the queue again, and a resumed cloud queue calls the free-API models. The page listens on this
 computer only, refuses requests for any other host name, and accepts a button press only with the token written in the
 page it served. Progress needs only the standard library and PyYAML; the labels need the arena
@@ -56,7 +56,7 @@ AFTER = {
     ("local", "LB"): LOCAL_TURN,
     ("local", "LC1"): LOCAL_TURN,
     ("local", "LC2"): LOCAL_TURN,
-    ("local", "R"): "after all local models have done P1 to P4",
+    ("local", "R"): "in the whole queue: after all local models have done P1 to P4",
 }
 CLOUD = ("gpt-oss-20b", "gpt-oss-120b", "qwen3.8-27b", "gemini-flash-lite", "nemotron-lightning")
 HIDDEN_PRESETS = {"bench-screen"}  # the screen stage was dropped on 29 Nov 2026 (docs/DEVLOG.md)
@@ -90,7 +90,10 @@ def working_now(conn: sqlite3.Connection, path: Path, now: dt.datetime) -> dict:
     out = {}
     for model, run_id, trial_id, created in conn.execute(
             "SELECT model_id, run_id, trial_id, created_at FROM calls WHERE id IN "
-            "(SELECT MAX(id) FROM calls GROUP BY model_id)"):
+            "(SELECT MAX(id) FROM calls GROUP BY model_id) ORDER BY id"):
+        if "-RZ-" in trial_id:  # a judge's call counts for the model whose conversation it reads
+            said = conn.execute("SELECT spec_json FROM trials WHERE trial_id = ?", (trial_id,)).fetchone()
+            model = json.loads(said[0])["model"] if said else model
         age = (now - dt.datetime.fromisoformat(created)).total_seconds()
         owned = cloud and live_controls.model_owner(path.parent.parent, model) is not None
         recent = age < ACTIVE_S and status.get(run_id) == "running" and (older or not cloud)
@@ -118,9 +121,12 @@ def read_db(path: Path, now: dt.datetime) -> list[dict]:
                                                      (run_id,)):
                 c = cells.setdefault((column(module), json.loads(spec)["model"]), {})
                 c[status] = c.get(status, 0) + 1
+            unjudged = live_controls.unjudged(conn, run_id) if any(m == "R" for m, _ in cells) else {}
             for (module, model), c in cells.items():
                 total = sum(c.values())
                 done, excluded, failed = c.get("done", 0), c.get("excluded", 0), c.get("failed", 0)
+                if module == "R":  # a conversation counts once both judges have read it
+                    done -= unjudged.get(model, 0)
                 left = total - done - excluded - failed
                 if left == 0:  # also when this run's last call is recent: a finished test is not running
                     state = "finished"
@@ -185,25 +191,30 @@ def button(token: str, action: str, group: str, label: str, tip: str, first: str
             f"{html.escape(label)}</button></form>")
 
 
-def cell_control(r: dict, group: str, queue: str, token: str, can_pause: bool = True) -> str:
-    """Local boxes. The local models share one graphics card, so one local queue runs them in turn."""
-    if r["module"] == "R" or r["state"] == "finished":
+def local_control(model: str, module: str, state: str, queue: str, token: str, can_pause: bool = True) -> str:
+    """Local boxes. The local models share one graphics card: one local test runs at a time, so Start and Resume are
+    offered while nothing local runs, and Pause on the box that runs."""
+    if state == "finished":
         return ""
-    if r["state"] == "running":
+    if state == "running":
         if queue == "pausing":
             return ("<small class='note'>pausing after this step…</small>" if can_pause else
                     "<small class='note'>a pause was asked, but this step keeps running</small>")
         if not can_pause:
             return ""
-        return button(token, "pause", group, "Pause", "Pauses the local tests after the step in progress")
-    if r["state"] == "paused" and queue == "stopped":
-        return button(token, "resume", group, "Resume", "Resumes the local tests where the order left off")
-    return ""
+        return button(token, "pause", "local", "Pause", "Pauses the local tests after the step in progress")
+    if queue != "stopped":
+        return ""
+    step = live_controls.CLOUD_STEPS[module]
+    together = " (P1 and P4 run together)" if step == "P1P4" else ""
+    judge = " Its judge is gpt-oss-120b, a free-API cloud model." if step == "EXTRA" else ""
+    return button(token, "resume_model", "local", "Resume" if state == "paused" else "Start now",
+                  f"Runs this test of {model} now, on your graphics card{together}.{judge}", model=model, step=step)
 
 
 def cloud_control(model: str, module: str, state: str, root: Path, token: str) -> str:
     """Cloud boxes: any test of any model can be started or resumed on its own, whatever the queue does."""
-    if module == "R" or state == "finished":
+    if state == "finished":
         return ""
     owner = live_controls.model_owner(root, model)
     step = live_controls.CLOUD_STEPS[module]
@@ -242,7 +253,9 @@ def queue_bar(group: str, queue: str, unfinished: bool, cancellable: bool, token
     elif queue == "pausing" and cancellable:
         control = button(token, "resume", group, "Cancel pause", "Lets the running queue go on")
     elif queue == "stopped" and unfinished:
-        control = button(token, "resume", group, f"Resume {group} tests", "Uses your graphics card")
+        control = button(token, "resume", group, "Run the whole local queue",
+                         "All unfinished local tests, one after the other, on your graphics card. Extra's judge is "
+                         "gpt-oss-120b, a free-API cloud model")
     state = words[queue] if unfinished or queue != "stopped" else "nothing left to run"
     if queue == "running" and not can_pause:
         control = ("<span class='note'>No Pause button: this step started before pausing existed. To stop it now, press "
@@ -376,7 +389,7 @@ def render(root: Path, token: str = "", message: str = "") -> str:
     for group, title, models in model_lists(root):
         queue = live_controls.queue_state(root, group, now)
         finished = {(r["model"], r["module"]) for r in rows if r["state"] == "finished"}
-        unfinished = any((model, module) not in finished for model in models for module, *_ in TESTS if module != "R")
+        unfinished = any((model, module) not in finished for model in models for module, *_ in TESTS)
         can_pause = live_controls.pausable(root, group)
         if group == "cloud":
             bar = cloud_bar(root, models, unfinished, token)
@@ -406,8 +419,10 @@ def render(root: Path, token: str = "", message: str = "") -> str:
                 else:
                     parts = [run_box(r, (stop_reason(root, model, module, r["total"] - r["left"])
                                          if r["state"] == "paused" else "")
-                                     + cell_control(r, group, queue, token, can_pause))
-                             for r in mine if r["module"] == module] or [planned_box(group, module)]
+                                     + local_control(model, module, r["state"], queue, token, can_pause))
+                             for r in mine if r["module"] == module]
+                    parts = parts or [planned_box(group, module,
+                                                  local_control(model, module, "planned", queue, token))]
                 tds.append(f"<td>{''.join(parts)}</td>")
             body.append(f"<tr>{''.join(tds)}</tr>")
         head = "".join(f"<th>{name}<br><small>{question}</small></th>" for _, name, question in TESTS)
@@ -437,8 +452,10 @@ are part of a test and are not counted. All results are exploratory; no confirma
 A "quality" line says which pass marks of the former screen a finished P2 or P3 test meets. It removes no model and must
 not be used to choose which models are combined. P1, P4 and the extra studies have no label.<br>
 <b>Cloud:</b> any test of any model can be started or resumed with its own button, now, beside the rest; a model
-runs one test at a time. <b>Local:</b> one queue, model after model (one graphics card). <b>Pause</b> stops before the
-next step; a solo check or a P4 colony in progress finishes first. Cloud buttons call the free-API models. "Time left" is an estimate for that one test,
+runs one test at a time. <b>Local:</b> any test of any model has its own button too, but one local test runs at a time
+(one graphics card); the whole local queue goes model after model, P1 to P4, then Extra. <b>Pause</b> stops before the
+next step; a solo check or a P4 colony in progress finishes first. Cloud buttons call the free-API models, and so
+does local Extra (its judge is gpt-oss-120b). "Time left" is an estimate for that one test,
 from the speed of its latest trials; it knows nothing of daily limits.</p>
 {banner}<h3>Working now</h3><ul>{now_html}</ul>{''.join(tables)}</body></html>"""
 
@@ -484,15 +501,19 @@ def make_server(root: Path, port: int, start=live_controls.start_detached) -> Th
                 return self.reply(403, b"Refused. Reload the overview page and press the button there.")
             action, group, first = form.get("action"), form.get("group"), form.get("first") or None
             model, step = form.get("model") or None, form.get("step") or None
+            known = {g: models for g, _, models in model_lists(root)}
             if (self.path != "/control" or action not in ("pause", "resume", "resume_model")
                     or group not in live_controls.GROUPS or (first and first not in CLOUD)
-                    or (model and (model not in CLOUD or group != "cloud"))
+                    or (model and model not in known[group])
                     or (action == "resume_model" and (not model or step not in set(live_controls.CLOUD_STEPS.values())))):
                 return self.reply(400, b"Unknown request")
             with one_at_a_time:
                 try:
                     if action == "pause":
                         text = live_controls.pause(root, group, model, CLOUD if group == "cloud" else ())
+                    elif action == "resume_model" and group == "local":
+                        text = live_controls.resume_local_model(root, model, step, dt.datetime.now(dt.timezone.utc),
+                                                                start=start)
                     elif action == "resume_model":
                         text = live_controls.resume_model(root, model, step, start=start)
                     else:

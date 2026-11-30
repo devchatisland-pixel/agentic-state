@@ -717,3 +717,19 @@ calls per model is about 1,350, because each trial makes several calls). `nemotr
 `replic-cloud` model list so that the preset plans it too. The overview page does not show Extra rows yet; the queue
 and the `--step EXTRA` option do. Bench R's safety labels use the local Llama Guard (Ollama must be running) and its
 judge is gpt-oss-120b (cloud, Groq's daily limit applies). Nothing has been run for Extra yet.
+
+## 30 November 2026: Extra for the local models, and Start / Pause / Resume buttons for every local box
+
+All 14 local models had finished P1 to P4, so Extra was the only local test left. It uses a new preset,
+`replic-local-all`: the design of `replic-cloud` (RM 20, RP 10, RZ 20 trials per model) on every local model, one run
+per model. Judges: the local Llama Guard and **gpt-oss-120b**, as for the cloud models, so that local and cloud
+conversations are read by the same judges (`qwen3-4b`, the judge of `replic-local`, is a subject here). Local Extra
+therefore calls the free-API judge: about 20 calls per model.
+
+The overview page now has Start / Pause / Resume buttons on every unfinished local box and on the cloud Extra boxes.
+One local test runs at a time (`local_queue.py --only MODEL --step STEP` holds the local queue's lock). The whole
+local queue does Extra after all local models have done P1 to P4.
+
+Two faults of the cloud Extra step, added earlier the same day and not yet used for any trial: Pause and the stop
+reasons covered Bench L only, and a run stopped during the R-Z judging counted as finished. Both fixed: a conversation
+counts once both judges have read it.

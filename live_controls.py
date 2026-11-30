@@ -3,13 +3,15 @@
 Cloud: any stopped or not-yet-started test of any model can be started on its own (scripts/cloud_queue.py --only MODEL
 --step STEP), beside a running queue, which then skips that model. A model is never run by two processes at once:
 whoever runs it holds its lock. Pause asks whatever runs a model (or the whole cloud queue) to end before its next trial.
-Local: one queue, since the models share one graphics card. Pause stops it before its next trial; Resume starts it.
+Local: one test at a time, since the models share one graphics card: the whole queue, or one test of one model
+(scripts/local_queue.py --only MODEL --step STEP). Pause stops it before its next trial; Resume starts it.
 
 Started processes write to data/logs/. A started cloud run calls the free-API models. Standard library only.
 """
 from __future__ import annotations
 
 import datetime as dt
+import json
 import os
 import sqlite3
 import subprocess
@@ -20,9 +22,32 @@ from pathlib import Path
 GROUPS = ("local", "cloud")
 DATABASE = {"local": "data/arena_local.sqlite", "cloud": "data/arena.sqlite"}
 SCRIPTS = Path(__file__).resolve().parent / "scripts"
-CLOUD_STEPS = {"LB": "P2", "LC1": "P3", "LA": "P1P4", "LC2": "P1P4", "RM": "EXTRA", "RP": "EXTRA", "RZ": "EXTRA"}  # test -> --step of cloud_queue.py
+# the page's column -> --step of cloud_queue.py and local_queue.py ("R" is Extra: RM, RP and RZ)
+CLOUD_STEPS = {"LB": "P2", "LC1": "P3", "LA": "P1P4", "LC2": "P1P4", "R": "EXTRA"}
 ACTIVE_S = 180   # a "running" run that called a model this recently is working, with or without a lock
 RECENT_S = 30    # any call this recent: a queue started before locks existed may be between two steps
+
+
+def unjudged(conn: sqlite3.Connection, run_id: str) -> dict[str, int]:
+    """{model: finished R-Z conversations of this run that a judge has not read yet}. The judging comes after the
+    conversations, so a run stopped there has every trial "done" and is still unfinished."""
+    done = conn.execute("SELECT trial_id, spec_json FROM trials WHERE run_id = ? AND module = 'RZ' AND "
+                        "status = 'done'", (run_id,)).fetchall()
+    if not done:
+        return {}
+    preset, config = conn.execute("SELECT preset, config_json FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+    block = (json.loads(config)["presets"][preset].get("bench") or {}).get("RZ") or {}
+    judges = {j for j in (block.get("guard_model", "llama-guard3-1b"), block.get("judge")) if j}
+    read: dict = {}
+    for trial_id, payload in conn.execute("SELECT trial_id, payload_json FROM events WHERE run_id = ? AND "
+                                          "event_type = 'rz_judged'", (run_id,)):
+        read.setdefault(trial_id, set()).add(json.loads(payload).get("judge"))
+    out: dict = {}
+    for trial_id, spec in done:
+        if not judges <= read.get(trial_id, set()):
+            model = json.loads(spec)["model"]
+            out[model] = out.get(model, 0) + 1
+    return out
 
 
 def pause_file(root: Path, group: str, model: str | None = None) -> Path:
@@ -236,6 +261,19 @@ def resume_model(root: Path, model: str, step: str, start=start_detached) -> str
     if not ok:
         return f"{model} did not start: {detail}"
     return f"{model} has started on its own ({step}). Its messages are in {detail}"
+
+
+def resume_local_model(root: Path, model: str, step: str, now: dt.datetime, start=start_detached) -> str:
+    """Start one test of one local model. One local test runs at a time (one graphics card)."""
+    if lock_held(root, "local") or recently_active(root, "local", now):
+        return ("Not started: a local test is running (one at a time, one graphics card). Pause it, wait until the "
+                "local queue says STOPPED, then press the button again.")
+    pause_file(root, "local").unlink(missing_ok=True)
+    argv = [sys.executable, "-u", str(SCRIPTS / "local_queue.py"), "--root", str(root), "--only", model, "--step", step]
+    ok, detail = start(argv, root, "local_queue")
+    if not ok:
+        return f"{model} did not start: {detail}"
+    return f"{model} has started ({step}). Its messages are in {detail}"
 
 
 def seconds_left(conn: sqlite3.Connection, run_id: str, modules: tuple, model: str, total: int, left: int,

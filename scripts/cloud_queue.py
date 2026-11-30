@@ -36,6 +36,9 @@ from pathlib import Path
 
 import yaml
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+import live_controls  # noqa: E402  (standard library only)
+
 SEED = "20261129"
 MODELS = ("gpt-oss-20b", "gpt-oss-120b", "qwen3.8-27b", "gemini-flash-lite", "nemotron-lightning")
 # (name, modules, preset), in the order each model takes them
@@ -126,7 +129,8 @@ def _find_run(db: Path, preset: str, modules: tuple, model: str, mock: bool) -> 
                     "SELECT module, spec_json, status FROM trials WHERE run_id = ?", (run_id,))
                     if m in modules and json.loads(spec)["model"] == model]
                 if mine:
-                    return run_id, sum(st not in DONE for st in mine)
+                    unjudged = live_controls.unjudged(conn, run_id).get(model, 0) if "RZ" in modules else 0
+                    return run_id, unjudged + sum(st not in DONE for st in mine)
         finally:
             conn.close()
     return None, sum(PLANNED[m] for m in modules)
