@@ -257,3 +257,7 @@ def test_only_the_page_itself_can_press_its_buttons(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_the_page_lists_every_cloud_model_the_queue_runs():
+    assert live_overview.CLOUD == script("cloud_queue").MODELS
