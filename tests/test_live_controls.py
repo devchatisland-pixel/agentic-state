@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import pytest
+import yaml
 
 import live_controls
 import live_overview
@@ -261,3 +262,11 @@ def test_only_the_page_itself_can_press_its_buttons(tmp_path):
 
 def test_the_page_lists_every_cloud_model_the_queue_runs():
     assert live_overview.CLOUD == script("cloud_queue").MODELS
+
+
+def test_every_model_row_has_a_family_badge(tmp_path):
+    cfg = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
+    for model in ("gemma4-31b", "nemotron-lightning", "qwen2.5-3b", "gpt-oss-20b"):
+        badge = live_overview.model_badge(ROOT, model)
+        assert "class='badge'" in badge and cfg["models"][model]["family"] in badge
+    assert "?" in live_overview.model_badge(tmp_path, "no-such-model")
