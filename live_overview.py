@@ -101,6 +101,38 @@ def working_now(conn: sqlite3.Connection, path: Path, now: dt.datetime) -> dict:
             module = next((m for m in ("LA", "LB", "LC1", "LC2", "RM", "RP", "RZ")
                            if f"-{m}-" in trial_id or trial_id.startswith(f"gate-{m}-")), "")
             out[model] = (run_id, column(module))
+    return trials_in_progress(conn, path, out)
+
+
+def trials_in_progress(conn: sqlite3.Connection, path: Path, by_calls: dict) -> dict:
+    """A call is saved only once its reply has arrived, so calls alone miss a test just started (loading a model and
+    its first reply can take minutes) or one slow reply. A process holding the lock with a trial marked running, started
+    after the latest saved call, is working on that trial."""
+    root, local = path.parent.parent, path.name == "arena_local.sqlite"
+    if local and not live_controls.lock_held(root, "local"):
+        return by_calls
+    # oldest first: the latest one wins (a run killed long ago keeps its trial marked running)
+    running = [r for r in conn.execute(
+        "SELECT t.run_id, t.trial_id, t.module, t.spec_json, t.started_at FROM trials t JOIN runs r "
+        "ON r.run_id = t.run_id WHERE t.status = 'running' AND r.status = 'running' AND r.mock = 0 "
+        "AND t.started_at IS NOT NULL ORDER BY t.started_at") if r[0] not in SET_ASIDE]
+    latest = {}
+    for run_id, trial_id, module, spec, started in running:
+        model = json.loads(spec)["model"]
+        latest["" if local else model] = (model, run_id, trial_id, column(module), started)
+    out = dict(by_calls)
+    for key, (model, run_id, trial_id, col, started) in latest.items():
+        if not local and live_controls.model_owner(root, model) is None:
+            continue
+        # the latest saved call: of any model on the one graphics card, or of this cloud model
+        last = conn.execute("SELECT trial_id, created_at FROM calls" + ("" if local else " WHERE model_id = ?")
+                            + " ORDER BY id DESC LIMIT 1", () if local else (model,)).fetchone()
+        if last and last[0] != trial_id and (dt.datetime.fromisoformat(last[1])
+                                             > dt.datetime.fromisoformat(started)):
+            continue  # something was called since: this trial is not the one being worked on
+        if local:
+            out = {}  # one graphics card: nothing else local is working
+        out[model] = (run_id, col)
     return out
 
 
@@ -136,7 +168,8 @@ def read_db(path: Path, now: dt.datetime) -> list[dict]:
                     state = "paused"  # the local queue's own turn order turns some into "waiting" in render()
                 # The local queue creates a run with every local model and runs one model at a time: until its turn,
                 # a local model's test is planned, not a run that stopped.
-                if path.name == "arena_local.sqlite" and left == total and state != "running":
+                if (path.name == "arena_local.sqlite" and left == total and state != "running"
+                        and not (path.parent / "stops" / f"{model}__{module}.json").exists()):
                     continue
                 row = {"run": run_id, "module": module, "model": model, "total": total, "excluded": excluded,
                        "failed": failed, "left": left, "state": state, "preset": preset, "db": str(path)}
@@ -150,8 +183,22 @@ def read_db(path: Path, now: dt.datetime) -> list[dict]:
         conn.close()
 
 
+_settings: dict = {}  # config.yaml of each root, parsed again only when the file changes
+
+
+def settings(root: Path) -> dict:
+    """Parsing the file takes seconds on a busy computer: once per row, a page took over a minute (30 Nov 2026)."""
+    path = root / "config.yaml"
+    seen = path.stat()
+    key = (str(path), seen.st_mtime_ns, seen.st_size)
+    if key not in _settings:
+        _settings[key] = yaml.load(path.read_text(encoding="utf-8"),
+                                   Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+    return _settings[key]
+
+
 def model_lists(root: Path) -> list[tuple[str, str, list[str]]]:
-    presets = yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8"))["presets"]
+    presets = settings(root)["presets"]
     return [("cloud", "Cloud models (free API)", list(CLOUD)),
             ("local", "Local models (your graphics card)", list(presets["bench-screen-wide"]["bench"]["models"]))]
 
@@ -244,7 +291,7 @@ def cloud_control(model: str, module: str, state: str, root: Path, token: str) -
 
 
 def queue_bar(group: str, queue: str, unfinished: bool, cancellable: bool, token: str,
-              can_pause: bool = True) -> str:
+              can_pause: bool = True, working: str = "") -> str:
     """The local queue's controls."""
     words = {"running": "RUNNING", "pausing": "PAUSING: waiting for the step in progress to end", "stopped": "STOPPED"}
     control = ""
@@ -260,6 +307,9 @@ def queue_bar(group: str, queue: str, unfinished: bool, cancellable: bool, token
     if queue == "running" and not can_pause:
         control = ("<span class='note'>No Pause button: this step started before pausing existed. To stop it now, press "
                    "Ctrl+C in the window that started it (progress is saved).</span>")
+    if queue != "stopped":
+        control += (f"<span>{html.escape(working or 'starting…')} · One local test at a time (one graphics card): the "
+                    "other Start buttons come back when it stops.</span>")
     return f"<div class='bar'><b>{group.capitalize()} queue: {state}</b>{control}</div>"
 
 
@@ -361,9 +411,8 @@ def _logo(name: str) -> str:
 
 
 def model_badge(root: Path, model: str) -> str:
-    import yaml as _yaml
     try:
-        family = _yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8"))["models"][model]["family"]
+        family = settings(root)["models"][model]["family"]
     except (OSError, KeyError, TypeError):
         family = ""
     if family == "Google":
@@ -394,7 +443,10 @@ def render(root: Path, token: str = "", message: str = "") -> str:
         if group == "cloud":
             bar = cloud_bar(root, models, unfinished, token)
         else:
-            bar = queue_bar(group, queue, unfinished, live_controls.lock_held(root, group), token, can_pause)
+            working = ", ".join(f"{r['model']}, {NAMES.get(r['module'], r['module'])}" for r in rows
+                                if r["model"] in models and r["state"] == "running")
+            bar = queue_bar(group, queue, unfinished, live_controls.lock_held(root, group), token, can_pause,
+                            f"Working on {working}" if working else "")
             if queue != "stopped":  # the local queue runs the models in turn: the others wait for theirs
                 for r in rows:
                     if r["model"] in models and r["state"] == "paused":
