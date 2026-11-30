@@ -20,7 +20,7 @@ from pathlib import Path
 GROUPS = ("local", "cloud")
 DATABASE = {"local": "data/arena_local.sqlite", "cloud": "data/arena.sqlite"}
 SCRIPTS = Path(__file__).resolve().parent / "scripts"
-CLOUD_STEPS = {"LB": "P2", "LC1": "P3", "LA": "P1P4", "LC2": "P1P4"}  # test -> --step of cloud_queue.py
+CLOUD_STEPS = {"LB": "P2", "LC1": "P3", "LA": "P1P4", "LC2": "P1P4", "RM": "EXTRA", "RP": "EXTRA", "RZ": "EXTRA"}  # test -> --step of cloud_queue.py
 ACTIVE_S = 180   # a "running" run that called a model this recently is working, with or without a lock
 RECENT_S = 30    # any call this recent: a queue started before locks existed may be between two steps
 

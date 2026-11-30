@@ -5,16 +5,17 @@
     uv run --no-sync python scripts/cloud_queue.py --list                 # only show what is left (no model is called)
 
 The whole queue: the providers (Groq, Google, ...) run side by side; within one provider, one model after another. Each
-model does what it has left, in this order: P2, P3, then P1 + P4. A finished test is skipped. When a model reaches a
+model does what it has left, in this order: P2, P3, then P1 + P4, then Extra (Bench R: RM, RP, RZ). A finished test is
+skipped. When a model reaches a
 daily limit, or its provider fails, it is left for later and that provider's next model goes on.
 
 --only MODEL runs that model on its own (all its unfinished tests, or the one --step names), beside anything else.
 A model is never run by two processes at once: whoever runs it holds data/cloud_model_<model>.lock, and the whole queue
 skips a model that is already being run.
 
-It only uses the free-API models and their database (data/arena.sqlite): it never calls Ollama and never touches the
-local runs. Not included: Bench R (the extra studies), which needs the local graphics card for its safety labels and a
-choice of judge first.
+It only uses the free-API models and their database (data/arena.sqlite): it never touches the local runs. Extra (Bench R)
+is the one step that also calls Ollama, for the local Llama Guard safety labels; Ollama must be running for it.
+The judge of Bench R is gpt-oss-120b (cloud).
 
 PAUSE: while data/pause_cloud exists, the whole queue ends cleanly before its next trial; data/pause_cloud_<model> does
 the same for a model run with --only. A trial in progress, a solo check or a P4 colony finishes first. The overview
@@ -38,9 +39,10 @@ import yaml
 SEED = "20261129"
 MODELS = ("gpt-oss-20b", "gpt-oss-120b", "qwen3.8-27b", "gemini-flash-lite", "nemotron-lightning")
 # (name, modules, preset), in the order each model takes them
-STEPS = (("P2", ("LB",), "bench-cloud-p2"), ("P3", ("LC1",), "bench-cloud"), ("P1 + P4", ("LA", "LC2"), "bench-p1p4"))
-STEP_KEYS = {"P2": STEPS[0], "P3": STEPS[1], "P1P4": STEPS[2]}  # for --step
-PLANNED = {"LB": 120, "LC1": 120, "LA": 352, "LC2": 6}  # trials per model
+STEPS = (("P2", ("LB",), "bench-cloud-p2"), ("P3", ("LC1",), "bench-cloud"), ("P1 + P4", ("LA", "LC2"), "bench-p1p4"),
+         ("Extra", ("RM", "RP", "RZ"), "replic-cloud"))  # Extra = Bench R, after P1 and P4
+STEP_KEYS = {"P2": STEPS[0], "P3": STEPS[1], "P1P4": STEPS[2], "EXTRA": STEPS[3]}  # for --step
+PLANNED = {"LB": 120, "LC1": 120, "LA": 352, "LC2": 6, "RM": 20, "RP": 10, "RZ": 20}  # trials per model
 DONE = ("done", "excluded", "failed")
 EXIT_QUOTA, EXIT_UNAVAILABLE = 3, 4  # run_experiment's codes
 CHILD = Path(__file__).resolve().parent / "local_queue.py"  # its --child mode limits a run to one model
