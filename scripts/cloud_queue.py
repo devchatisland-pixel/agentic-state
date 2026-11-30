@@ -36,7 +36,7 @@ from pathlib import Path
 import yaml
 
 SEED = "20261129"
-MODELS = ("gpt-oss-20b", "gpt-oss-120b", "qwen3.8-27b", "gemini-flash-lite")
+MODELS = ("gpt-oss-20b", "gpt-oss-120b", "qwen3.8-27b", "gemini-flash-lite", "gemma4-31b", "nemotron-lightning")
 # (name, modules, preset), in the order each model takes them
 STEPS = (("P2", ("LB",), "bench-cloud-p2"), ("P3", ("LC1",), "bench-cloud"), ("P1 + P4", ("LA", "LC2"), "bench-p1p4"))
 STEP_KEYS = {"P2": STEPS[0], "P3": STEPS[1], "P1P4": STEPS[2]}  # for --step
