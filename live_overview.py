@@ -162,9 +162,11 @@ def read_db(path: Path, now: dt.datetime) -> list[dict]:
             for (module, model), c in cells.items():
                 total = sum(c.values())
                 done, excluded, failed = c.get("done", 0), c.get("excluded", 0), c.get("failed", 0)
-                if module == "R":  # a conversation counts once both judges have read it
-                    done -= unjudged.get(model, 0)
-                left = total - done - excluded - failed
+                waiting_judge = unjudged.get(model, 0) if module == "R" else 0
+                # the test is over once every conversation is judged; the count shows the conversations, so that it
+                # moves while they are played (5 Dec 2026: it stayed at 30/50 for hours, until the judging)
+                to_play = total - done - excluded - failed
+                left = to_play + waiting_judge
                 if left == 0:  # also when this run's last call is recent: a finished test is not running
                     state = "finished"
                 elif working.get(model) == (run_id, module):
@@ -177,16 +179,16 @@ def read_db(path: Path, now: dt.datetime) -> list[dict]:
                         and not (path.parent / "stops" / f"{model}__{module}.json").exists()):
                     continue
                 row = {"run": run_id, "module": module, "model": model, "total": total, "excluded": excluded,
-                       "failed": failed, "left": left, "state": state, "preset": preset, "db": str(path)}
-                waiting_judge = unjudged.get(model, 0) if module == "R" else 0
-                if left and left == waiting_judge:  # every conversation is over: only the judging is left
+                       "failed": failed, "left": to_play, "state": state, "preset": preset, "db": str(path)}
+                if waiting_judge and not to_play:  # every conversation is over: only the judging is left
                     row["judging"] = waiting_judge
                 if module == "R" and unusable.get(model):
                     row["unscored"] = unusable[model]
                 if state == "running":
                     names = ("RM", "RP", "RZ") if module == "R" else (module,)
-                    row["eta"] = live_controls.eta_text(live_controls.seconds_left(
-                        conn, run_id, names, model, total, left, done, excluded))
+                    if to_play or not waiting_judge:
+                        row["eta"] = live_controls.eta_text(live_controls.seconds_left(
+                            conn, run_id, names, model, total, to_play, done, excluded))
                 out.append(row)
         return out
     finally:
@@ -382,8 +384,11 @@ def run_box(r: dict, control: str = "") -> str:
     eta = f" <span class='eta'>· {html.escape(r['eta'])}</span>" if r.get("eta") else ""
     style, label = r.get("look") or (r["state"], LABELS[r["state"]])
     if r.get("judging"):
-        said = f"conversations finished, waiting for the judge ({r['judging']} left)"
-        label = said[0].upper() + said[1:] if label == LABELS["paused"] else f"{label} · {said}"
+        if r["state"] == "running":
+            label = f"{label} · conversations finished, the judge is reading them ({r['judging']} left)"
+        else:
+            said = f"conversations finished, waiting for the judge ({r['judging']} left)"
+            label = said[0].upper() + said[1:] if label == LABELS["paused"] else f"{label} · {said}"
     return (f"<div class='step {style}' title='{html.escape(r['run'])}'><b>{processed}/{r['total']}</b>{eta}"
             f"<progress max='{r['total']}' value='{processed}'></progress>"
             f"<small>{label}{' · ' + ', '.join(extra) if extra else ''}</small>{quality(r)}{unscored(r)}{control}</div>")

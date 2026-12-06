@@ -762,3 +762,11 @@ any RZ verdict is read: the judge is unchanged, but the choice to keep it came a
 Changes made with this: the analysis counts only the run's configured judges (a second judge's verdicts can no longer
 replace them); the page says when a test only waits for its judge, whose limit or fault stopped it, and how many
 conversations got no usable verdict; and a model's calls as a judge no longer hide that its own test is running.
+
+## 6 December 2026: the Extra count follows the conversations
+
+The page counted a prison conversation (R-Z) only once both judges had read it, and the judging comes after all 20
+conversations: the box stayed at 30/50 (Milgram 20 + pluralistic ignorance 10) for the whole prison part, hours for the
+slow local models (qwen3.5-4b: 11 to 14 minutes per conversation, 19 calls each). The count now shows the conversations
+played; the box is finished only once they are judged, and says "conversations finished, waiting for the judge" until
+then. Nothing in the runs or their data changed.

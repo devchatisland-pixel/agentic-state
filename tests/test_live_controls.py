@@ -291,7 +291,7 @@ def test_extra_is_unfinished_until_both_judges_have_read_every_conversation(tmp_
     db = tmp_path / "data" / "arena.sqlite"
     assert script("cloud_queue").find_run(db, "replic-cloud", ("RM", "RP", "RZ"), "gpt-oss-20b", False) == ("x", 1)
     box, = live_overview.read_db(db, dt.datetime.now(dt.timezone.utc))
-    assert (box["module"], box["left"], box["state"]) == ("R", 1, "paused")
+    assert (box["module"], box["left"], box["judging"], box["state"]) == ("R", 0, 1, "paused")  # played, not judged
 
 
 def test_local_and_extra_boxes_have_their_own_start_buttons(tmp_path):
@@ -403,3 +403,23 @@ def test_a_judge_s_calls_do_not_hide_its_own_test_and_unusable_verdicts_are_show
     judged = cloud.split("gemini-flash-lite<br>")[1].split("</tr>")[0]
     assert "class='step running'" in own and "class='step running'" in judged
     assert "1 conversation without a judge's score" in judged
+
+
+def test_the_extra_count_moves_with_the_conversations_and_finishes_with_the_judging(tmp_path):
+    shutil.copy(ROOT / "config.yaml", tmp_path / "config.yaml")
+    store = Storage(tmp_path / "data" / "arena_local.sqlite", tmp_path / "data" / "jsonl")
+    config = {"presets": {"replic-local-all": {"bench": {"RZ": {"judge": "gpt-oss-120b"}}}}}
+    store.conn.execute("INSERT INTO runs(run_id, preset, modules, mock, status, config_json) "
+                       "VALUES('r','replic-local-all','RM,RZ',0,'paused',?)", (json.dumps(config),))
+    for module, done in (("RM", 3), ("RZ", 4)):
+        for i in range(4):
+            store.conn.execute("INSERT INTO trials(trial_id, run_id, module, idx, spec_json, status) VALUES(?,'r',?,?,?,?)",
+                               (f"r-{module}-{i}", module, i, '{"model": "gemma3-1b"}', "done" if i < done else "pending"))
+    store.close()
+    stops = tmp_path / "data" / "stops"
+    stops.mkdir()
+    (stops / "gemma3-1b__R.json").write_text('{"why": "Paused by you", "at": "2026-12-05T10:00:00"}', encoding="utf-8")
+    rows = live_overview.read_db(tmp_path / "data" / "arena_local.sqlite", dt.datetime.now(dt.timezone.utc))
+    box = next(r for r in rows if r["module"] == "R")
+    # 3 Milgram + 4 prison conversations played, none judged: the count shows the 7 played, the test is not over
+    assert box["total"] - box["left"] == 7 and box["state"] == "paused" and "judging" not in box
